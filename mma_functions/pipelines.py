@@ -727,7 +727,12 @@ def merge_and_process_all_clean_data(
     # FLAG TRAIN/TEST/OOT
     # pdb.set_trace()
     merged_data = dataset.flag_train_test_oot(merged_data, config)
-    merged_data = dataset.flag_cv_folds(merged_data, config)
+    merged_data = dataset.flag_cv_folds(
+        merged_data,
+        config["min_training_date"],
+        config["test_start_date"],
+        config["cv_folds"],
+        config["cv_test_years"])
 
 
 

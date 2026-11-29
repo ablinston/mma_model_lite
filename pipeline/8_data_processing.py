@@ -742,7 +742,12 @@ merged_data["fighter2_backtesting_odds"] = merged_data["fighter2_" + model_hyper
 # FLAG TRAIN/TEST/OOT
 
 merged_data = flag_train_test_oot(merged_data, config)
-merged_data = flag_cv_folds(merged_data, config)
+merged_data = flag_cv_folds(
+    merged_data,
+    config["min_training_date"],
+    config["test_start_date"],
+    config["cv_folds"],
+    config["cv_test_years"])
 
 
 
