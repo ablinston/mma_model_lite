@@ -67,7 +67,7 @@ start_elo, merged_data = prep_stats_for_elo_calc(fight_results, fight_stats, con
 ######################################################################################
 ## Begin optimising the ELO
 
-experiment_name = "elo_testing_v1"
+experiment_name = "elo_testing_v3"
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
@@ -76,36 +76,36 @@ mlflow.set_experiment(experiment_name)
 ######################################################################################
 ## Standard ELO with no customisation. Just test different C and K
 
-# Set the parameters for the Decision tree model and ELO
-elo_constants_hp = {
-    "C": 400,  # Elo rating scaling constant
-    "K": hp.quniform("K", 30, 140, 2),   # K-factor (rate at which the rating adjusts)
-    # 'C': 200,  # Elo rating scaling constant
-    # 'K': 54,
+# # Set the parameters for the Decision tree model and ELO
+# elo_constants_hp = {
+#     "C": 400,  # Elo rating scaling constant
+#     "K": hp.quniform("K", 30, 140, 2),   # K-factor (rate at which the rating adjusts)
+#     # 'C': 200,  # Elo rating scaling constant
+#     # 'K': 54,
     
-    "K_factor": 0, # This is an additional factor to adjust K depending on the number of fights someone has. 0 means no effect, because this is added onto the given K value
-    "starting_elo": config["start_elo"],
-    "shrinkage_half_life_days": 1000000, # Days for half the deviation from the starting ELO to decay away. Very large means no reversion
+#     "K_factor": 0, # This is an additional factor to adjust K depending on the number of fights someone has. 0 means no effect, because this is added onto the given K value
+#     "starting_elo": config["start_elo"],
+#     "shrinkage_half_life_days": 1000000, # Days for half the deviation from the starting ELO to decay away. Very large means no reversion
     
-    # Coefficients for fight metrics differences
-    "constant_control_proportion_diff": 0,
-    "constant_sig_strikes_landed_per_minute_diff": 0,
-    "constant_kds_diff": 0,
-    "constant_submissions_diff": 0,
-    "constant_knockouts_diff": 0,
-    "constant_unanimous_decs_diff": 0,
-    "constant_inverse_fight_length_proportion": 0,
-    "constant_split_decs_diff": 0
-}
+#     # Coefficients for fight metrics differences
+#     "constant_control_proportion_diff": 0,
+#     "constant_sig_strikes_landed_per_minute_diff": 0,
+#     "constant_kds_diff": 0,
+#     "constant_submissions_diff": 0,
+#     "constant_knockouts_diff": 0,
+#     "constant_unanimous_decs_diff": 0,
+#     "constant_inverse_fight_length_proportion": 0,
+#     "constant_split_decs_diff": 0
+# }
 
-trials = Trials()
+# trials = Trials()
 
-best = fmin(
-    fn=partial(objective_cv_elo_basic_mlflow, start_elo=start_elo, merged_data=merged_data),
-    space=elo_constants_hp,
-    algo=tpe.suggest,
-    max_evals=200,
-    trials=trials)
+# best = fmin(
+#     fn=partial(objective_cv_elo_basic_mlflow, start_elo=start_elo, merged_data=merged_data),
+#     space=elo_constants_hp,
+#     algo=tpe.suggest,
+#     max_evals=200,
+#     trials=trials)
 
 ######################################################################################
 ## Standard ELO trials with customisation
