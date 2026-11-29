@@ -87,7 +87,7 @@ backtesting_data["favourite"] = np.where(
 mlflow.set_experiment("rand_odds_testing_v3.0.10")
 
 # Set this model's description for MLflow
-model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features " + str(config["test_proportion"]) + " test size"
+model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features, test from " + config["test_start_date"]
 
 ##########################################################################################
 ### Calculating metrics ###

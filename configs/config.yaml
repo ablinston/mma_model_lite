@@ -179,12 +179,17 @@ methods:
   - Decision-Split
   - Decision-Majority
 
-# Set the proportion of the fighters data that should be reserved as a test dataset
-test_proportion: 0.15 # Aim for 10% of fights
-
 # Set the cut off dates for the training data
-min_training_date: '2016-02-01'
-oot_start_date: '2026-10-20'
+min_training_date: '2012-02-01'
+test_start_date: '2024-11-01'
+oot_start_date: '2025-11-01'
+
+# Set the number of cross validation folds and how many years each one tests on. The test periods
+# butt up against each other and the last one ends where the test sample starts, so these two
+# between them decide how long each training window is: the first fold starts at the min training
+# date above and runs up to its own test period
+cv_folds: 3
+cv_test_years: 2
 
 
 # Set the starting ELO for each fighter
