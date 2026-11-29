@@ -150,17 +150,14 @@ def flag_train_test_oot(data, config):
 # a time so every fold trains on the same span, and the last fold's test period ends where the
 # test sample starts
 
-def flag_cv_folds(data, config):
-    
-    n_folds = config["cv_folds"]
-    test_years = config["cv_test_years"]
+def flag_cv_folds(data, min_training_date, test_start_date, n_folds, test_years):
     
     for fold in range(1, n_folds + 1):
         
         # Both ends of the window move on by one test period per fold, so every fold trains on the
         # same span. Fold 1 starts at the min training date and that is what sets the span
-        train_start = pd.Timestamp(config["min_training_date"]) + pd.DateOffset(years=(fold - 1) * test_years)
-        test_start = pd.Timestamp(config["test_start_date"]) - pd.DateOffset(years=(n_folds - fold + 1) * test_years)
+        train_start = pd.Timestamp(min_training_date) + pd.DateOffset(years=(fold - 1) * test_years)
+        test_start = pd.Timestamp(test_start_date) - pd.DateOffset(years=(n_folds - fold + 1) * test_years)
         test_end = test_start + pd.DateOffset(years=test_years)
         
         stop_if_not(train_start < test_start,
