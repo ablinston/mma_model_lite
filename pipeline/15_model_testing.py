@@ -101,7 +101,7 @@ mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
 mlflow.set_experiment("OOT_testing")
 
 # Set this model's description for MLflow
-model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features " + str(config["test_proportion"]) + " test size"
+model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features, test from " + config["test_start_date"]
 
 ##########################################################################################
 ### Calculating metrics ###

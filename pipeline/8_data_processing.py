@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from mma_functions.cleaning import log_final_data_stats
-from mma_functions.dataset import add_opponent_column, add_upcoming_to_fight_stats, flag_train_test_oot, merge_df_both_fighters
+from mma_functions.dataset import add_opponent_column, add_upcoming_to_fight_stats, flag_cv_folds, flag_train_test_oot, merge_df_both_fighters
 from mma_functions.elo import derive_start_elos, prep_stats_for_elo_calc
 from mma_functions.features import add_fighter_differentials, aggregate_last_X_fight_data, bayesian_priors, calculate_per_minute_bayesian_stats, calculate_percentages, calculate_win_loss_stats, define_fighter_type
 from mma_functions.odds import add_event_and_bout_to_odds_data, calculate_all_true_odds_columns, process_odds_data
@@ -741,8 +741,8 @@ merged_data["fighter2_backtesting_odds"] = merged_data["fighter2_" + model_hyper
 ###########################################################################################
 # FLAG TRAIN/TEST/OOT
 
-np.random.seed(seed=config["seed_all"] + 7156)
 merged_data = flag_train_test_oot(merged_data, config)
+merged_data = flag_cv_folds(merged_data, config)
 
 
 
