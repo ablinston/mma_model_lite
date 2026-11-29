@@ -594,17 +594,17 @@ def objective_cv_xgboost(
             X_train_trim = X_train.copy()
             
         ## Precompute DMatrix objects using ThreadPoolExecutor
-        # If the training data is to have split decs and other results excluded, then use the custom function to do that
-        # if params['exclude_split_other_from_train'] == False:
+        # Each fold has its own flag from flag_cv_folds. Anything marked excluded sits outside both
+        # that fold's training window and its test period, so it goes into neither dmatrix
         with ThreadPoolExecutor(max_workers=config["num_threads"]) as executor:
             futures = {executor.submit(create_dmatrix, 
                                        X_train, 
                                        y_train, 
-                                       X_train[X_train["notformodel_fold_id"] != fold_id].index, 
-                                       X_train[X_train["notformodel_fold_id"] == fold_id].index,
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "train"].index, 
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "test"].index,
                                        params["base_margin_cols"],
                                        params["win_loss_only"], 
-                                       params["exclude_split_other_from_train"]): fold_id for fold_id in range(0, 5)}
+                                       params["exclude_split_other_from_train"]): fold for fold in range(1, params["n_folds"] + 1)}
             dmatrix_data = [future.result() for future in as_completed(futures)]   
         # else:
         #     with ThreadPoolExecutor(max_workers = config['num_threads']) as executor:

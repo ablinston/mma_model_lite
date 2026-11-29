@@ -103,6 +103,8 @@ subsample = 0.6
 xgboost_rf = train_ensemble_xgboost(
     X_train,
     y_train,
+    X_test, # the out of time sample before the oot, used for early stopping
+    y_test,
     X_columns_for_training=all_features,
     num_models=num_models + trees_either_side,
     num_boost_round=params["num_iterations"],
