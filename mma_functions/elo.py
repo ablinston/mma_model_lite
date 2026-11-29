@@ -285,9 +285,10 @@ def objective_cv_elo_basic_mlflow(params, start_elo, merged_data):
                 # Derive the ELO for the selected constants
                 elo_data, fight_data = derive_start_elos(start_elo, merged_data, params)
             
-                # Create the training dataset. This only contains the outcome and ELO variables. Also filters for the training start date
+                # Create the training dataset. This only contains the outcome and ELO variables. The test
+                # and oot samples are left out so tuning the constants can't see them
                 train = fight_data.to_pandas()
-                train = train[train["date"] >= config["min_training_date"]][["outcome", "fighter1_start_elo", "fighter2_start_elo"]]
+                train = train[(train["date"] >= config["min_training_date"]) & (train["date"] < config["test_start_date"])][["outcome", "fighter1_start_elo", "fighter2_start_elo"]]
         
                 mlflow.set_tag("Description", "Win probability from the ELO difference, scored on logloss")
         
@@ -369,9 +370,10 @@ def objective_cv_elo_dtree_mlflow(params):
             # Dderive the ELO for the selected constants
             elo_data, fight_data = derive_start_elos(start_elo, merged_data, params)
         
-            # Create the training dataset. This only contains the outcome and ELO variables. Also filters for the training start date
+            # Create the training dataset. This only contains the outcome and ELO variables. The test
+            # and oot samples are left out so tuning the constants can't see them
             train = fight_data.to_pandas()
-            train = train[train["date"] >= config["min_training_date"]][["outcome", "fighter1_start_elo", "fighter2_start_elo"]]
+            train = train[(train["date"] >= config["min_training_date"]) & (train["date"] < config["test_start_date"])][["outcome", "fighter1_start_elo", "fighter2_start_elo"]]
             train["elo_diff"] = train["fighter1_start_elo"] - train["fighter2_start_elo"]
                 
             # Create n folds of the training data

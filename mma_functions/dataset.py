@@ -1,7 +1,6 @@
 from ablinston_ml import stop_if_not
 import fastparquet as fp
 import numpy as np
-import random
 from sklearn.preprocessing import label_binarize
 from sklearn.utils import resample
 
@@ -113,53 +112,18 @@ def fighter_list_from_bouts(bout_series):
 
 # This function takes a data frame and flags the data with train/test/oot for a given config
 
-def flag_train_test_oot(data, config, test_fighter_list=[]):
+def flag_train_test_oot(data, config):
     
-    # # pdb.set_trace()
-    # data = df.copy()
-    
-    # Flag the oot sample and set the rest to train
+    # Anything before the min training date is left unflagged. Those fights still feed the history
+    # features, they just don't become model rows
     data["train_test_oot_flag"] = np.where(
-        (data["date"] >= config["min_training_date"]) & (data["date"] < config["oot_start_date"]),
+        (data["date"] >= config["min_training_date"]) & (data["date"] < config["test_start_date"]),
         "train",
-        np.where(data["date"] >= config["oot_start_date"], "oot", pd.NA)
-    )
-    
-    # Get a separate data frame with only non-oot fighters
-    data_without_oot = data[data["train_test_oot_flag"] == "train"][["fighter1", "fighter2"]].copy()
-        
-    # Get a list of all fighters to select the test data
-    if len(test_fighter_list) == 0:
-        random.seed(config["seed_all"] + 45)
-        
-        ## Generate a random number for each fighter in a way that keeps them consistent when new ones are added
-        # First generate one for every fight, then drop duplicates to take the first random number allocated for each fighter. Need two sets so that fighter2 always starts at the same point too
-        
-        rand_set_1 = np.random.rand(len(data_without_oot))
-        
-        random.seed(config["seed_all"] + 97502)
-        rand_set_2 = np.random.rand(len(data_without_oot))
-        
-        rands = pd.DataFrame({"fighter": data_without_oot["fighter1"].tolist() + data_without_oot["fighter2"].tolist(),
-                             "rand": np.concatenate((rand_set_1, rand_set_2))}).drop_duplicates(subset=["fighter"])
-        
-        # Set test fighters as those below a certain threshold, multiplied by a factor to get roughly the right proportion of fights
-        test_fighter_list = rands[rands["rand"] < config["test_proportion"] * 0.35]["fighter"].to_list()
-    
-    # pdb.set_trace()
-    # with open("./configs/test_fighters.yaml", "w") as file:
-    #     dump(test_fighters, file, default_flow_style=False)
-    
-    # test_fighters = random.sample(
-    #     list(set(data_without_oot['fighter1'].tolist() + data_without_oot['fighter2'].tolist())),
-    #     int(config['test_proportion'] * len(data_without_oot) * 0.15) # multiply by this to get roughly the correct number of rows as test_size wishes
-    # )
-    
-    # Set the test fighters to test
-    data["train_test_oot_flag"] = np.where(
-        (data["train_test_oot_flag"] == "train") & (data["fighter1"].isin(test_fighter_list) | data["fighter2"].isin(test_fighter_list)),
-        "test",
-        data["train_test_oot_flag"]
+        np.where(
+            (data["date"] >= config["test_start_date"]) & (data["date"] < config["oot_start_date"]),
+            "test",
+            np.where(data["date"] >= config["oot_start_date"], "oot", pd.NA)
+        )
     )
     
     # Check the values
@@ -179,6 +143,40 @@ def flag_train_test_oot(data, config, test_fighter_list=[]):
     del [train_df, test_df]
     
     # Return the data
+    return data
+
+# This function adds a flag per cross validation fold saying whether a fight is in that fold's
+# training window, in its test period, or in neither. The windows roll forward one test period at
+# a time so every fold trains on the same span, and the last fold's test period ends where the
+# test sample starts
+
+def flag_cv_folds(data, config):
+    
+    n_folds = config["cv_folds"]
+    test_years = config["cv_test_years"]
+    
+    for fold in range(1, n_folds + 1):
+        
+        # Both ends of the window move on by one test period per fold, so every fold trains on the
+        # same span. Fold 1 starts at the min training date and that is what sets the span
+        train_start = pd.Timestamp(config["min_training_date"]) + pd.DateOffset(years=(fold - 1) * test_years)
+        test_start = pd.Timestamp(config["test_start_date"]) - pd.DateOffset(years=(n_folds - fold + 1) * test_years)
+        test_end = test_start + pd.DateOffset(years=test_years)
+        
+        stop_if_not(train_start < test_start,
+                    f"Fold {fold} has a training window left after reserving a test period for every fold in flag_cv_folds")
+        
+        fold_col = f"notformodel_fold_{fold}_flag"
+        
+        data[fold_col] = np.where(
+            (data["date"] >= train_start) & (data["date"] < test_start),
+            "train",
+            np.where((data["date"] >= test_start) & (data["date"] < test_end), "test", "excluded")
+        )
+        
+        print(f"Fold {fold}: train {train_start.date()} to {test_start.date()} ({(data[fold_col] == 'train').sum()} fights), "
+              f"test to {test_end.date()} ({(data[fold_col] == 'test').sum()} fights)")
+    
     return data
 
 # This function sets consistent column formats for modelling

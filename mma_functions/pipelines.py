@@ -22,7 +22,6 @@ def merge_and_process_all_clean_data(
         data_processing_config,
         odds_scrape_config,
         model_hyper_params,
-        test_fighter_list=[],
         skip_save_data=False # whether to skip the save data and just return merged data
         ):
     
@@ -727,8 +726,8 @@ def merge_and_process_all_clean_data(
     ###########################################################################################
     # FLAG TRAIN/TEST/OOT
     # pdb.set_trace()
-    np.random.seed(seed=config["seed_all"] + 715)
-    merged_data = dataset.flag_train_test_oot(merged_data, config, test_fighter_list)
+    merged_data = dataset.flag_train_test_oot(merged_data, config)
+    merged_data = dataset.flag_cv_folds(merged_data, config)
 
 
 
@@ -776,7 +775,6 @@ def predict_future_events(
         data_processing_config,
         model_hyper_params,
         betfair_login_config,
-        test_fighters,
         output_path=None,
         skip_data_scrape=False
         ):
@@ -859,7 +857,6 @@ def predict_future_events(
                     data_processing_config,
                     odds_scrape_config,
                     model_hyper_params,
-                    test_fighter_list=test_fighters,
                     skip_save_data=skip_save_data # whether to skip the save data and just return merged data
                     )
             

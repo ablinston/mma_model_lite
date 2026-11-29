@@ -3,7 +3,7 @@
 
 # Read in global objects and packages
 from mma_functions.pipelines import predict_future_events
-from mma_functions.config import betfair_login_config, config, data_processing_config, model_hyper_params, test_fighters
+from mma_functions.config import betfair_login_config, config, data_processing_config, model_hyper_params
 
 # Use this to skip update of data if it's already been done recently
 predict_future_events(
@@ -16,6 +16,5 @@ predict_future_events(
     data_processing_config=data_processing_config,
     model_hyper_params=model_hyper_params,
     betfair_login_config=betfair_login_config,
-    test_fighters=test_fighters,
     output_path="./results/temp"
     )

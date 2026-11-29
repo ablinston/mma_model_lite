@@ -12,7 +12,7 @@ from sklearn.model_selection import train_test_split, KFold
 import xgboost as xgb
 
 from mma_functions.cleaning import standard_data_filter
-from mma_functions.config import config, elo_config, load_configs, model_hyper_params, odds_scrape_config, test_fighters
+from mma_functions.config import config, elo_config, load_configs, model_hyper_params, odds_scrape_config
 from mma_functions.dataset import prep_data_for_model_training, standard_feature_removal
 from mma_functions.modelling import create_custom_loss
 from mma_functions.pipelines import merge_and_process_all_clean_data
@@ -49,7 +49,6 @@ for bayes_base_per_minute in [0, 25, 50]: # :range(25, 175, 25):
                 data_processing_config,
                 odds_scrape_config,
                 model_hyper_params,
-                test_fighter_list=test_fighters,
                 skip_save_data=True # whether to skip the save data and just return merged data
                 )
     
