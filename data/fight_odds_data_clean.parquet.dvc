@@ -1,5 +1,5 @@
 outs:
-- md5: c10084615b27c305161f11574da801d4
-  size: 455966
+- md5: 0ceb344e66c8e1008693c1a833c58007
+  size: 458401
   hash: md5
   path: fight_odds_data_clean.parquet

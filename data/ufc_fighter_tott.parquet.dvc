@@ -1,5 +1,5 @@
 outs:
-- md5: b485af5964e10b8fbba52ebbe1523089
-  size: 127683
+- md5: c677a34718e304fda73e6745e22c8b53
+  size: 127682
   hash: md5
   path: ufc_fighter_tott.parquet
