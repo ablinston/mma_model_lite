@@ -6,6 +6,12 @@ from sklearn.preprocessing import OrdinalEncoder
 from mma_functions import odds
 from mma_functions.config import odds_scrape_config
 
+# The target classes in the order the models are trained on. The order is hardcoded in the
+# label_binarize and log_loss calls downstream so don't reorder it. OTH covers draws and no
+# contests, which standard_data_filter now drops, so it is a class that never turns up in the
+# data but the models are still fitted and saved expecting three outputs
+TARGET_CATEGORIES = ["L/W", "OTH", "W/L"]
+
 # This function checks five data frames containing events, fight results and stats. It checks that the same
 # events are covered in each one.
 
@@ -230,7 +236,7 @@ def clean_target_column(target_column):
     cleaned_target = np.where(target_column.isna(), np.nan, np.where((target_column == "D/D") | (target_column == "NC/NC"), "OTH", target_column))
     
     # Convert the target into a labelled column ready for multiclass modelling
-    oe = OrdinalEncoder(categories=[["L/W", "OTH", "W/L"]])
+    oe = OrdinalEncoder(categories=[TARGET_CATEGORIES])
     cleaned_target = oe.fit_transform(np.array(cleaned_target).reshape(-1, 1)).astype(int).ravel()
     
     # # Stop if the classes aren't as expected. These are hardcoded in other functions so need to be in this order

@@ -18,7 +18,6 @@ import xgboost as xgb
 import warnings
 
 # Read in global objects and packages
-from ablinston_ml.validation import k_fold_id_by_runner
 import fastparquet as fp
 import numpy as np
 import pandas as pd
@@ -55,9 +54,6 @@ else:
     if model_hyper_params["switch_fighters_randomly"] == True: # Commented this out because I don't think we want random for the RF
         np.random.seed(seed=config["seed_all"] + 8451)
         data = switch_fighter1_fighter2(data, np.random.choice([True, False], size=len(data)))
-
-# Compute what k-fold each fight is in for cross-validation
-data["notformodel_fold_id"] = k_fold_id_by_runner(5, data["fighter1"], data["fighter2"])
 
 
 ##########################################################################################
@@ -141,6 +137,7 @@ trials = Trials()
 space = {
     # Set the feature objective params
     "max_evals": 150,
+    "random_evals": 30, # how many random trials to run before handing over to ATPE
     "num_of_features": hp.choice("num_of_features", [i for i in range(30, 700, 10)]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 15
@@ -162,6 +159,7 @@ params_inner = {
      "predictor": "gpu_predictor",   # Use GPU for prediction
      "verbosity": 1,
      "num_class": no_of_classes,
+     "n_folds": config["cv_folds"],
      "random_state": config["seed_all"] + 39,
      "num_iterations": 5000,
      "early_stopping_rounds": 10,
@@ -190,6 +188,7 @@ trials = Trials()
 space = {
     # Set the feature objective params
     "max_evals": 1000,
+    "random_evals": 30, # how many random trials to run before handing over to ATPE
     "num_of_features": hp.choice("num_of_features", [171]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 50

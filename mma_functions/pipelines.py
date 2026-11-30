@@ -2114,14 +2114,17 @@ def clean_all_raw_data_and_save(config):
 
 # This function will create a random forest of boosted trees.
 
-def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boost_round=500, colsample_bynode=0.8, subsample=0.8, early_stopping_rounds=30, params=None, verbose_eval=False):
+def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_models=10, num_boost_round=500, colsample_bynode=0.8, subsample=0.8, early_stopping_rounds=30, params=None, verbose_eval=False):
     """
-    Trains an ensemble of boosted trees with random feature and row sampling for each model,
-    ensuring that the validation sample consists of all data rows not included in the training data.
+    Trains an ensemble of boosted trees with random feature and row sampling for each model. Every
+    model early stops on the same validation sample, which is passed in so it can be the out of
+    time one sitting after everything in X.
 
     Parameters:
     - X (pd.DataFrame): Feature matrix for training.
     - y (pd.Series or np.array): Target vector for training.
+    - X_val (pd.DataFrame): Feature matrix for the validation sample used for early stopping.
+    - y_val (pd.Series or np.array): Target vector for the validation sample.
     - X_columns_for_training (list): a list of columns that should be used for training
     - num_models (int): Number of models (boosted trees) in the ensemble.
     - num_boost_round (int): Max number of boosting rounds for each model.
@@ -2154,14 +2157,19 @@ def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boos
     
     # Get a full list of columns needed for switching fighters then cut down the data
     all_columns_for_diffs = features.all_columns_for_differentials(X_columns_for_training)
-    X = X[[col for col in all_columns_for_diffs if col in X.columns] + [col for col in X.columns if "notformodel" in col or ("odds" in col and col not in all_columns_for_diffs)]].copy()
+    cols_to_keep = [col for col in all_columns_for_diffs if col in X.columns] + [col for col in X.columns if "notformodel" in col or ("odds" in col and col not in all_columns_for_diffs)]
+    X = X[cols_to_keep].copy()
+    X_val = X_val[cols_to_keep].copy()
     
     # Add an id column to the X data
     X["id"] = X.index.copy()
+    X_val["id"] = X_val.index.copy()
     
     # Calculate new odds columns to be removed later
     X["train_fighter1_odds"] = X["fighter1_backtesting_odds"].to_numpy() # avoids pandas thinking they're the same column
     X["train_fighter2_odds"] = X["fighter2_backtesting_odds"].to_numpy()
+    X_val["train_fighter1_odds"] = X_val["fighter1_backtesting_odds"].to_numpy()
+    X_val["train_fighter2_odds"] = X_val["fighter2_backtesting_odds"].to_numpy()
 
     models = []
     for i in range(num_models):
@@ -2215,32 +2223,29 @@ def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boos
             X_train_df = X_train_df.copy()[y_train_df.isin([0, 2])]
             y_train_df = y_train_df.copy()[y_train_df.isin([0, 2])]
 
-        # Create the validation set from all rows not included in the training set
-        # Mask to get the validation data
-        train_ids = X_train_df["id"].tolist()
-        X_val = X.copy()[~X["id"].isin(train_ids).to_numpy()]
-        y_val = y.copy()[~X["id"].isin(train_ids).to_numpy()]
+        # Every model validates against the same sample, so take a copy to cut down per model
+        X_val_df = X_val.copy()
 
         # Get the odds for the custom loss function if needed
         train_fighter1_odds = X_train_df["train_fighter1_odds"].to_numpy()
         train_fighter2_odds = X_train_df["train_fighter2_odds"].to_numpy()
-        test_fighter1_odds = X_val["train_fighter1_odds"].to_numpy()
-        test_fighter2_odds = X_val["train_fighter2_odds"].to_numpy()
+        test_fighter1_odds = X_val_df["train_fighter1_odds"].to_numpy()
+        test_fighter2_odds = X_val_df["train_fighter2_odds"].to_numpy()
 
         # Get the base margins
         base_margin_train = modelling.get_base_margin(X_train_df, params["base_margin_cols"])
-        base_margin_val = modelling.get_base_margin(X_val, params["base_margin_cols"])
+        base_margin_val = modelling.get_base_margin(X_val_df, params["base_margin_cols"])
 
         X_train_df =  X_train_df[selected_columns + ["id", "train_fighter1_odds", "train_fighter2_odds"]]
 
         # Drop the ID column
         cols_to_drop = [col for col in X_train_df.columns if "train_fighter" in col or "backtesting" in col or col == "id" or "notformodel" in col]
         X_train_df.drop(cols_to_drop, axis=1, inplace=True)
-        X_val.drop(cols_to_drop, axis=1, inplace=True)
+        X_val_df.drop(cols_to_drop, axis=1, inplace=True)
         
-        # Create the DMatrix for XGBoost with the bootstrap sample for training and the full remaining data for validation
+        # Create the DMatrix for XGBoost with the bootstrap sample for training and the validation sample passed in
         dmatrix_train = xgb.DMatrix(X_train_df, label=y_train_df, base_margin=base_margin_train)
-        dmatrix_val = xgb.DMatrix(X_val[X_train_df.columns], label=y_val, base_margin=base_margin_val)
+        dmatrix_val = xgb.DMatrix(X_val_df[X_train_df.columns], label=y_val, base_margin=base_margin_val)
         
         # Train the model
         if params["calibrate_models"]: # Calibration doesn't work with EV loss function at the moment. Not built.
@@ -2258,7 +2263,7 @@ def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boos
             # Train the model in a way compatible with SKLearn
             raw_model = xgb.XGBClassifier(params)
             raw_model.fit(X_train_aug, y_train_aug,
-                          eval_set=[(X_val[X_train_df.columns], y_val)],
+                          eval_set=[(X_val_df[X_train_df.columns], y_val)],
                           early_stopping_rounds=early_stopping_rounds,
                           verbose=verbose_eval)                
             
@@ -2269,7 +2274,7 @@ def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boos
             #                                    cv = 'prefit') # the model has already been trained
             
             # Now fit to the validation data
-            model_cal.fit(X_val[X_train_df.columns], y_val)
+            model_cal.fit(X_val_df[X_train_df.columns], y_val)
             
             model["xgb_model"] = raw_model
             model["model"] = model_cal
@@ -2315,7 +2320,7 @@ def train_ensemble_xgboost(X, y, X_columns_for_training, num_models=10, num_boos
         # Add model to the list
         models.append(model)
         
-        del X_train_df
+        del X_train_df, X_val_df
         gc.collect()
         print(f"Model {i + 1}/{num_models} trained.")
 

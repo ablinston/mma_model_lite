@@ -594,17 +594,17 @@ def objective_cv_xgboost(
             X_train_trim = X_train.copy()
             
         ## Precompute DMatrix objects using ThreadPoolExecutor
-        # If the training data is to have split decs and other results excluded, then use the custom function to do that
-        # if params['exclude_split_other_from_train'] == False:
+        # Each fold has its own flag from flag_cv_folds. Anything marked excluded sits outside both
+        # that fold's training window and its test period, so it goes into neither dmatrix
         with ThreadPoolExecutor(max_workers=config["num_threads"]) as executor:
             futures = {executor.submit(create_dmatrix, 
                                        X_train, 
                                        y_train, 
-                                       X_train[X_train["notformodel_fold_id"] != fold_id].index, 
-                                       X_train[X_train["notformodel_fold_id"] == fold_id].index,
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "train"].index, 
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "test"].index,
                                        params["base_margin_cols"],
                                        params["win_loss_only"], 
-                                       params["exclude_split_other_from_train"]): fold_id for fold_id in range(0, 5)}
+                                       params["exclude_split_other_from_train"]): fold for fold in range(1, params["n_folds"] + 1)}
             dmatrix_data = [future.result() for future in as_completed(futures)]   
         # else:
         #     with ThreadPoolExecutor(max_workers = config['num_threads']) as executor:
@@ -934,6 +934,7 @@ def objective_xgboost_features_mlflow(
             # Log parameters in MLflow
             mlflow.log_param("num_of_features", params["num_of_features"])
             mlflow.log_param("max_evals", params["max_evals"])
+            mlflow.log_param("random_evals", params["random_evals"])
             
             # Set up the trials object for this inner hyperopt
             trials_inner = Trials()
@@ -944,13 +945,14 @@ def objective_xgboost_features_mlflow(
             
             while error_count < 5:
                 try:
-                    # First do some random ones to get a baseline
+                    # First do some random ones to get a baseline. ATPE does its own startup so
+                    # this only has to be enough to stop it starting from nothing
                     best = fmin(fn=objective_cv_xgboost,
                                 space=params_inner,
                                 algo=rand.suggest, # tpe is the most commonly used algorithm in hyperopt by atpe_suggest is more thorough. Might take 500-1000 iterations
-                                max_evals=100,
+                                max_evals=params["random_evals"],
                                 trials=trials_inner,
-                                early_stop_fn=no_progress_loss(101))
+                                early_stop_fn=no_progress_loss(params["random_evals"] + 1))
                     break # exit loop if successful
                 except:
                     print("Error encountered")

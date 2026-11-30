@@ -66,9 +66,6 @@ X_train = standard_feature_removal(X_train, differentials_only=model_hyper_param
 # Check data types
 data.dtypes.value_counts()
 
-# Set number of classes for training
-no_of_classes = len(set(y_train))
-
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")

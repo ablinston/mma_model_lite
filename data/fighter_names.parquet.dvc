@@ -1,5 +1,5 @@
 outs:
-- md5: 5da5d34cc58851985b3e9b411cd7f8c2
-  size: 69755
+- md5: dda49a41407864072d7aac14bcc70d42
+  size: 69773
   hash: md5
   path: fighter_names.parquet
