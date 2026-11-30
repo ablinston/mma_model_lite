@@ -934,6 +934,7 @@ def objective_xgboost_features_mlflow(
             # Log parameters in MLflow
             mlflow.log_param("num_of_features", params["num_of_features"])
             mlflow.log_param("max_evals", params["max_evals"])
+            mlflow.log_param("random_evals", params["random_evals"])
             
             # Set up the trials object for this inner hyperopt
             trials_inner = Trials()
@@ -944,13 +945,14 @@ def objective_xgboost_features_mlflow(
             
             while error_count < 5:
                 try:
-                    # First do some random ones to get a baseline
+                    # First do some random ones to get a baseline. ATPE does its own startup so
+                    # this only has to be enough to stop it starting from nothing
                     best = fmin(fn=objective_cv_xgboost,
                                 space=params_inner,
                                 algo=rand.suggest, # tpe is the most commonly used algorithm in hyperopt by atpe_suggest is more thorough. Might take 500-1000 iterations
-                                max_evals=100,
+                                max_evals=params["random_evals"],
                                 trials=trials_inner,
-                                early_stop_fn=no_progress_loss(101))
+                                early_stop_fn=no_progress_loss(params["random_evals"] + 1))
                     break # exit loop if successful
                 except:
                     print("Error encountered")

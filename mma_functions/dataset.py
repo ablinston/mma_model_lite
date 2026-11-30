@@ -334,8 +334,9 @@ def prep_data_for_model_training(df, split_or_other_flag=False, upcoming_fights=
     else:
         y_test_bin = None
     
-    # Set number of classes for training
-    no_of_classes = len(set(y_train))
+    # Set number of classes for training. Take it from the encoding rather than counting what
+    # turned up, because the sample no longer has any draws or no contests in it
+    no_of_classes = len(cleaning.TARGET_CATEGORIES)
     
     
     # Return the objects needed as a list
