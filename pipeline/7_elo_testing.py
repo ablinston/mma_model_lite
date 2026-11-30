@@ -67,7 +67,7 @@ start_elo, merged_data = prep_stats_for_elo_calc(fight_results, fight_stats, con
 ######################################################################################
 ## Begin optimising the ELO
 
-experiment_name = "elo_testing_v3"
+experiment_name = "elo_testing_v4"
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
@@ -128,7 +128,7 @@ elo_constants_hp = {
     # Coefficients for fight metrics differences. The ranges start at zero so the search can turn one
     # off, and reach well above the old values because tanh squashes the top end, so the best scale
     # now sits around half of what it used to be
-    "constant_control_proportion_diff": hp.quniform("constant_control_proportion_diff", 0, 0.6, 0.02),  # Control proportion difference weight
+    "constant_control_proportion_diff": hp.quniform("constant_control_proportion_diff", 0, 1.2, 0.02),  # Control proportion difference weight
     "constant_sig_strikes_landed_per_minute_diff": hp.quniform("constant_sig_strikes_landed_per_minute_diff", 0, 1.2, 0.02),  # Indicator for which fighter landed more significant strikes
     "constant_kds_diff": hp.quniform("constant_kds_diff", 0, 1.2, 0.02),  # Indicator for which fighter had more knockdowns
     "constant_submissions_diff": hp.quniform("constant_submissions_diff", 0, 1.2, 0.02),  # Submissions difference weight
@@ -156,7 +156,7 @@ best = fmin(
 # best_params = get_best_params_mlflow(experiment_name, metric_name = 'Overall accuracy')
 
 # # Or choose a specific run to get
-best_params = get_params_by_run_name(experiment_name, target_run_name="youthful-mule-443") # chose this because high KDs doesn't make as much sense and I don't like the outputs when kfactor isn't 0. Fighters end up dropping ELO even on wins and it didn't really look right
+best_params = get_params_by_run_name(experiment_name, target_run_name="traveling-mink-732") # chose this because high KDs doesn't make as much sense and I don't like the outputs when kfactor isn't 0. Fighters end up dropping ELO even on wins and it didn't really look right
 
 with open("./configs/elo_params.yaml", "w") as file:
     dump(best_params, file, default_flow_style=False)
