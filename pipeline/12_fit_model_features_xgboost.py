@@ -143,6 +143,12 @@ space = {
     "hyperopt_early_stopping": 15
 }
 
+# Whether to drop near duplicate features, e.g. the bayes and ratio versions of the same stat.
+# Read in the inner optimisation and again when the final feature set is saved, so both have to
+# agree. If this ever goes back to being an hp.choice, the save at the end needs the value off the
+# best trial instead
+trim_model_features = True
+
 # Set the hyperopt parameters for the inner optimisation
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
@@ -170,7 +176,7 @@ params_inner = {
      "switch_all_fighters_and_stack": model_hyper_params["switch_all_fighters_and_stack"],
      "win_loss_only": True, # hp.choice('win_loss_only', [True, False]), # Almost all best trials end up with this as True
      "loss_function" : model_hyper_params["loss_function"],
-     "trim_model_features": True, # hp.choice('trim_model_features', [True, False]),
+     "trim_model_features": trim_model_features, # hp.choice('trim_model_features', [True, False]),
      "base_margin_cols": model_hyper_params["base_margin_cols"] 
 }
 

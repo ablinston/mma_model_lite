@@ -85,6 +85,14 @@ def calculate_metrics_odds(X_test, y_test, classes=np.array([0, 1, 2])):
 
     # pdb.set_trace()
 
+    # odds_to_probabilities normalises across the two fighters, so the draw class always comes out
+    # at exactly zero. Nothing can be scored against that: the logloss just clips to a huge number
+    # and a draw is an automatic miss on accuracy and AUC because argmax can never pick it. So
+    # measure on decided fights only. X_test and y_test are lined up by position by the caller
+    decided = np.asarray(y_test) != 1
+    X_test = X_test[decided]
+    y_test = np.asarray(y_test)[decided]
+
     # First get the predictions from the ensemble
     y_pred_prob = odds.odds_to_probabilities(X_test["fighter1_backtesting_odds"], X_test["fighter2_backtesting_odds"])
 

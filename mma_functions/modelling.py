@@ -598,10 +598,10 @@ def objective_cv_xgboost(
         # that fold's training window and its test period, so it goes into neither dmatrix
         with ThreadPoolExecutor(max_workers=config["num_threads"]) as executor:
             futures = {executor.submit(create_dmatrix, 
-                                       X_train, 
+                                       X_train_trim, 
                                        y_train, 
-                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "train"].index, 
-                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "test"].index,
+                                       X_train_trim[X_train_trim[f"notformodel_fold_{fold}_flag"] == "train"].index, 
+                                       X_train_trim[X_train_trim[f"notformodel_fold_{fold}_flag"] == "test"].index,
                                        params["base_margin_cols"],
                                        params["win_loss_only"], 
                                        params["exclude_split_other_from_train"]): fold for fold in range(1, params["n_folds"] + 1)}
@@ -913,14 +913,16 @@ def objective_xgboost_features_mlflow(
             column_names = X_train_master.columns[0:params["num_of_features"]].to_list()
             
             # Ensure that both fighter1 and fighter2 versions of columns are in there
-            column_names = column_names + pd.Series(column_names).replace("fighter2", "fighterX").replace("fighter1", "fighter2").replace("fighterX", "fighter1").tolist()
+            column_names = column_names + dataset.list_swap_fighter1_fighter2(column_names)
             
             # Add on any columns needed for functions
             column_names = column_names + [col for col in X_train_master.columns if "notformodel" in col]
             
-            # Create the train dataset based on the number of features
+            # Create the train dataset based on the number of features. dict.fromkeys rather than
+            # set so the SHAP importance order survives, which is what lets trim_column_list keep
+            # the most important version of each duplicated feature rather than an arbitrary one
             global X_train
-            X_train = X_train_master.copy()[list(set(column_names))]
+            X_train = X_train_master.copy()[list(dict.fromkeys(column_names))]
             
             # Add on odds columns only for the loss function
             X_train["fighter1_odds_for_loss"] = X_train_master["fighter1_backtesting_odds"]
