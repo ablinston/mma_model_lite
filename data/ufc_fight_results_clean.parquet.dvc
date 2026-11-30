@@ -1,5 +1,5 @@
 outs:
-- md5: eb079499409db9c6d34fe4f8889649f2
-  size: 282903
+- md5: 08f3f3cc0e5903994e359c4ac569705a
+  size: 284296
   hash: md5
   path: ufc_fight_results_clean.parquet
