@@ -29,3 +29,5 @@ def test_update_fight_results_and_stats_data():
     fight_stats.sort_values(by=["BOUT", "ROUND", "FIGHTER"], inplace=True)
     
     assert ((fight_results.equals(update_fight_results_data_correct)) & (fight_stats.equals(update_fight_stats_data_correct))) == True
+
+# fp.write("./tests/data/update_fight_results_data_correct.parquet", fight_results, compression="ZSTD")

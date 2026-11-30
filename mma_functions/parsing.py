@@ -8,6 +8,11 @@ import sys
 
 from mma_functions import scraping, utils
 
+# The fight urls on the event pages are relative now, so they need a root putting back on. It is
+# the plain http non www form on purpose, because that is the shape already stored in
+# ufc_fight_details.parquet and anything else makes every fight look new
+ufcstats_root = "http://ufcstats.com"
+
 def combine_fighter_stats_dfs(fighter_a_stats_df, fighter_b_stats_df, soup):
     """
     concat both fighter's stats into one df
@@ -254,9 +259,8 @@ def parse_fight_details(soup):
     a df of fight details
     """
     fight_urls = []
-    for tag in soup.find_all("tr", class_="b-fight-details__table-row b-fight-details__table-row__hover js-fight-details-click"
-        ):
-        fight_urls.append(tag["data-link"])
+    for tag in soup.find_all("tr", class_="row-clickable"):
+        fight_urls.append(ufcstats_root + tag["data-href"])
     fighters_in_event = []
     for tag in soup.find_all("a", class_="b-link b-link_style_black"):
         fighters_in_event.append(tag.text.strip())
@@ -288,9 +292,8 @@ def parse_fight_details_url(url, config):
     
     fight_urls = []
     
-    for tag in soup.find_all("tr", class_="b-fight-details__table-row b-fight-details__table-row__hover js-fight-details-click"
-        ):
-        fight_urls.append(tag["data-link"])
+    for tag in soup.find_all("tr", class_="row-clickable"):
+        fight_urls.append(ufcstats_root + tag["data-href"])
         
     fighters_in_event = []
     

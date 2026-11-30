@@ -24,3 +24,4 @@ def test_parse_organise_fight_results_and_stats():
     
     assert (fight_results.equals(parse_organise_fight_results_correct)) & (fight_stats.equals(parse_organise_fight_stats_correct)) == True
     
+# fp.write("./tests/data/parse_organise_fight_results_correct.parquet", fight_results, compression="ZSTD")
