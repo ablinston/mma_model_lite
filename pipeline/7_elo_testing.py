@@ -156,7 +156,7 @@ best = fmin(
 # best_params = get_best_params_mlflow(experiment_name, metric_name = 'Overall accuracy')
 
 # # Or choose a specific run to get
-best_params = get_params_by_run_name(experiment_name, target_run_name="traveling-mink-732") # chose this because high KDs doesn't make as much sense and I don't like the outputs when kfactor isn't 0. Fighters end up dropping ELO even on wins and it didn't really look right
+best_params = get_params_by_run_name(experiment_name, target_run_name="secretive-wolf-148") # chose this because high KDs doesn't make as much sense and I don't like the outputs when kfactor isn't 0. Fighters end up dropping ELO even on wins and it didn't really look right
 
-with open("./configs/elo_params.yaml", "w") as file:
+with open("./configs/elo_config.yaml", "w") as file:
     dump(best_params, file, default_flow_style=False)
