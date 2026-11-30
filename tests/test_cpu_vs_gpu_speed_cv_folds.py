@@ -27,7 +27,7 @@ nthread = 3
 
 # The low learning rates train far more rounds before early stopping, so they are where the search
 # spends most of its time. Worth timing both ends
-learning_rates = [0.05, 0.01]
+learning_rates = [0.02, 0.001]
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas()
