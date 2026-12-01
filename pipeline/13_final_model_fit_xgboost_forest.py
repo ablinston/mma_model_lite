@@ -30,7 +30,7 @@ from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import config, final_model_features, model_hyper_params
 
 # Set the new model version number
-new_version_number = "4.0.31"
+new_version_number = "5.0.0d4"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
@@ -76,18 +76,18 @@ mlflow.set_experiment("gt2_fights_xgboost_forest_v" + new_version_number)
 
 params = {
     # 'nthread': 3, # Only applies to CPU cores
-    "learning_rate": 0.0143, # Learning rate
-    "min_child_weight": 17,                 # The min observations that should be left in a leaf node
+    "learning_rate": 0.001, # Learning rate
+    "min_child_weight": 15,                 # The min observations that should be left in a leaf node
     "split_dec_or_other": True, # whether to exclude them
     "subsample": 0.85,
-    "colsample_bytree": 0.16,
-    "max_depth": 6,
-    "max_bin": 500, # used in the hist method to speed up, this says how many bins the vars should be split into
+    "colsample_bytree": 0.12,
+    "max_depth": 5,
+    "max_bin": 250, # used in the hist method to speed up, this says how many bins the vars should be split into
     "objective": "multi:softprob", # Multi classification objective
     "eval_metric": "mlogloss",       # Evaluation metric
     "tree_method": "hist",      # Use GPU accelerated algorithm
-    "device": "cuda",           # Use CUDA / GPU
-    "predictor": "gpu_predictor",   # Use GPU for prediction
+    # "device": "cuda",           # Use CUDA / GPU
+    # "predictor": "gpu_predictor",   # Use GPU for prediction
     "verbosity": 1,
     "num_class": no_of_classes,
     "random_state": config["seed_all"] + 38,
@@ -95,7 +95,7 @@ params = {
     "early_stopping_rounds": 30,
     # 'reg_alpha': 0.3, # Lasso regularisation
     # 'reg_lambda': 0.496, # ridge regularisation
-    "gamma": 1.306,
+    "gamma": 2.7,
     "win_loss_only": True,
     "switch_fighters_randomly": False if model_hyper_params["switch_all_fighters_and_stack"] else model_hyper_params["switch_fighters_randomly"], # Set whether each tree should have randomised fighters
     "loss_function" : model_hyper_params["loss_function"],
@@ -122,7 +122,7 @@ xgboost_rf = train_ensemble_xgboost(
     X_test, # the out of time sample before the oot, used for early stopping
     y_test,
     X_columns_for_training=final_model_features,
-    num_models=50,
+    num_models=30,
     num_boost_round=5000,
     colsample_bynode=colsample_bynode, # If it's only 1 tree, train the full XGboost model
     subsample=subsample,
@@ -171,7 +171,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
 
 
 # Set the final number of models
-final_forest_size = 11
+final_forest_size = 13
 
 
 # Save the model
