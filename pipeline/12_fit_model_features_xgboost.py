@@ -8,7 +8,7 @@ from hyperopt.atpe import suggest as atpe_suggest
 from hyperopt.early_stop import no_progress_loss
 import hyperopt
 import itertools
-import lightgbm as lgb
+# import lightgbm as lgb
 import mlflow
 import pickle
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
@@ -26,6 +26,7 @@ from yaml import dump
 from mma_functions.cleaning import standard_data_filter
 from mma_functions.dataset import list_swap_fighter1_fighter2, prep_data_for_model_training, standard_feature_removal, trim_column_list
 from mma_functions.features import switch_fighter1_fighter2
+from mma_functions import modelling
 from mma_functions.modelling import objective_xgboost_features_mlflow
 from mma_functions.config import config, feature_control, model_hyper_params
 
@@ -107,6 +108,11 @@ columns_in_order = [col for col in feature_control["include_features"] if col in
 # Add on the odds needed for custom loss and backtesting
 columns_in_order += ["fighter1_backtesting_odds", "fighter2_backtesting_odds"]
 
+# The shap ranking doesn't always have both the fighter1 and the fighter2 version of a feature in
+# it, so put any missing twin on the end. They go after the ranked columns so the importance order
+# the search takes its top N from is untouched, but they are there for the objective to mirror to
+columns_in_order += [col for col in list_swap_fighter1_fighter2(columns_in_order) if col not in columns_in_order]
+
 # Remove any duplicates
 columns_in_order = pd.Series(columns_in_order).drop_duplicates().tolist()
 
@@ -125,7 +131,7 @@ X_train = None
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
-mlflow.set_experiment("fights_gt2_post_data_fix_v20")
+mlflow.set_experiment("fights_gt2_v2")
 
 
 ##########################################################################################
@@ -140,7 +146,7 @@ space = {
     "random_evals": 30, # how many random trials to run before handing over to ATPE
     "num_of_features": hp.choice("num_of_features", [i for i in range(30, 700, 10)]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
-    "hyperopt_early_stopping": 15
+    "hyperopt_early_stopping": 25
 }
 
 # Whether to drop near duplicate features, e.g. the bayes and ratio versions of the same stat.
@@ -152,17 +158,17 @@ trim_model_features = True
 # Set the hyperopt parameters for the inner optimisation
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
-     "learning_rate": hp.uniform("learning_rate", 0.002, 0.2), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
+     "learning_rate": hp.uniform("learning_rate", 0.002, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
      "min_child_weight": hp.quniform("min_child_weight", 8, 21, 1), # The min observations that should be left in a leaf node    
      "subsample": 0.85,
      "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.4, 0.01),
      "max_depth": hp.quniform("max_depth", 1, 8, 1),
-     "max_bin": 180, # used in the hist method to speed up, this says how many bins the vars should be split into
+     "max_bin": 100, # used in the hist method to speed up, this says how many bins the vars should be split into
      "objective": "multi:softprob", # Multi classification objective
      "eval_metric": "mlogloss",       # Evaluation metric
      "tree_method": "hist",      # Use GPU accelerated algorithm
-     "device": "cuda",           # Use CUDA / GPU
-     "predictor": "gpu_predictor",   # Use GPU for prediction
+    #  "device": "cuda",           # Use CUDA / GPU
+    #  "predictor": "gpu_predictor",   # Use GPU for prediction
      "verbosity": 1,
      "num_class": no_of_classes,
      "n_folds": config["cv_folds"],
@@ -176,9 +182,15 @@ params_inner = {
      "switch_all_fighters_and_stack": model_hyper_params["switch_all_fighters_and_stack"],
      "win_loss_only": True, # hp.choice('win_loss_only', [True, False]), # Almost all best trials end up with this as True
      "loss_function" : model_hyper_params["loss_function"],
-     "trim_model_features": trim_model_features, # hp.choice('trim_model_features', [True, False]),
+     "trim_model_features": trim_model_features, #hp.choice('trim_model_features', [True, False]),
      "base_margin_cols": model_hyper_params["base_margin_cols"] 
 }
+
+# hyperopt only hands the objective its params, so everything else it needs has to be put on the
+# modelling module first. It looks these up in its own globals, not in this script's
+modelling.X_train_master = X_train_master
+modelling.y_train = y_train
+modelling.params_inner = params_inner
 
 best = fmin(fn=objective_xgboost_features_mlflow,
             space=space,
@@ -191,11 +203,17 @@ best = fmin(fn=objective_xgboost_features_mlflow,
 # Find more accurate parameters
 trials = Trials()
 
+params_inner.update({
+    "learning_rate": hp.uniform("learning_rate", 0.002, 0.1),
+    "max_bin": 180
+})
+modelling.params_inner = params_inner
+
 space = {
     # Set the feature objective params
     "max_evals": 1000,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": hp.choice("num_of_features", [171]), # , 1000, 2000, len(X_train_master)]),
+    "num_of_features": hp.choice("num_of_features", [191]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 50
 }

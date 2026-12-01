@@ -568,6 +568,10 @@ def objective_cv_randomforest_mlflow(
 def objective_cv_xgboost(
         params):
 
+    # Imported here rather than at the top. hyperopt is not in requirements.txt, and pipelines.py
+    # imports this module for the main pipeline, which has no need of it
+    from hyperopt import STATUS_FAIL, STATUS_OK
+
     # pdb.set_trace()
     
     try:
@@ -619,8 +623,11 @@ def objective_cv_xgboost(
         # Print out progress
         print("Training CV models...")
     
-        # Loop through precomputed DMatrix objects for each fold
-        for train_dmatrix, test_dmatrix, train_fighter1_odds, train_fighter2_odds, test_fighter1_odds, test_fighter2_odds in dmatrix_data:
+        # One fold's worth of work. Pulled out of the loop so the folds can be trained at the same
+        # time rather than one after another
+        def train_and_score_fold(matrices):
+
+            train_dmatrix, test_dmatrix, train_fighter1_odds, train_fighter2_odds, test_fighter1_odds, test_fighter2_odds = matrices
             # pdb.set_trace()
             
             # Train the model
@@ -706,9 +713,14 @@ def objective_cv_xgboost(
             # Clean up memory
             del model, train_dmatrix, test_dmatrix, y_pred_prob, wl_auc, lw_auc, wl_accuracy, lw_accuracy, ev_mse_fold
             gc.collect()
-             
-            
-            
+
+        # xgb.train releases the GIL, so threads give real parallelism here. Note every fold asks
+        # for nthread threads of its own, so nthread times n_folds is what actually gets demanded
+        # of the cpu. The metric lists come back out of fold order, which doesn't matter because
+        # everything below takes a mean of them
+        with ThreadPoolExecutor(max_workers=params["n_folds"]) as executor:
+            list(executor.map(train_and_score_fold, dmatrix_data))
+
         # Save the metrics
         metrics = {
             "Avg WL only AUC": np.mean(avg_aucs),
@@ -726,7 +738,7 @@ def objective_cv_xgboost(
         
     except Exception as e:
         print(f"Skipping trial due to error: {e}")
-        return {"loss": float("inf"), "status": hyperopt.STATUS_FAIL}
+        return {"loss": float("inf"), "status": STATUS_FAIL}
         
         
 
@@ -863,6 +875,12 @@ def objective_cv_xgboost_mlflow(
 def objective_xgboost_features_mlflow(
         params):
 
+    # Imported here rather than at the top. hyperopt is not in requirements.txt, and pipelines.py
+    # imports this module for the main pipeline, which has no need of it
+    from hyperopt import fmin, rand, STATUS_OK, Trials
+    from hyperopt.atpe import suggest as atpe_suggest
+    from hyperopt.early_stop import no_progress_loss
+
     # pdb.set_trace()
     
     # Check for duplicates
@@ -917,6 +935,10 @@ def objective_xgboost_features_mlflow(
             
             # Add on any columns needed for functions
             column_names = column_names + [col for col in X_train_master.columns if "notformodel" in col]
+
+            # A few features have no fighter2 twin in the data at all, so the swapped name won't
+            # always be a real column
+            column_names = [col for col in column_names if col in X_train_master.columns]
             
             # Create the train dataset based on the number of features. dict.fromkeys rather than
             # set so the SHAP importance order survives, which is what lets trim_column_list keep
