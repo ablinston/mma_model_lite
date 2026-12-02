@@ -5,8 +5,15 @@ import numpy as np
 import pandas as pd
 import re
 import sys
+from urllib.parse import urljoin
 
 from mma_functions import scraping, utils
+
+# Every url on the ufcstats pages is relative now, both the hrefs and the data-href on the fight
+# rows, so they need a root putting back on. It is the plain http non www form on purpose, because
+# that is the shape already stored in the parquets and anything else makes every record look new.
+# urljoin leaves an absolute url alone, so this still works if they go back to absolute
+ufcstats_root = "http://ufcstats.com"
 
 def combine_fighter_stats_dfs(fighter_a_stats_df, fighter_b_stats_df, soup):
     """
@@ -26,8 +33,7 @@ def combine_fighter_stats_dfs(fighter_a_stats_df, fighter_b_stats_df, soup):
     fight_stats["EVENT"] = soup.find("h2", class_="b-content__title"
         ).text.strip()
     fighters_names = []
-    for tag in soup.find_all("a", class_="b-link b-fight-details__person-link"
-        ):
+    for tag in soup.select("a.b-link.b-fight-details__person-link"):
         fighters_names.append(tag.text.strip())
     fight_stats["BOUT"] = " vs. ".join(fighters_names)
     fight_stats = utils.move_columns(fight_stats, ["EVENT", "BOUT"], "ROUND",
@@ -222,13 +228,12 @@ def parse_event_details(soup, upcoming=False):
     event_urls = []
     event_dates = []
     event_locations = []
-    for tag in soup.find_all("a", class_="b-link b-link_style_black"):
+    for tag in soup.select("a.b-link.b-link_style_black"):
         event_names.append(tag.text.strip())
-        event_urls.append(tag["href"])
+        event_urls.append(urljoin(ufcstats_root, tag["href"]))
     for tag in soup.find_all("span", class_="b-statistics__date"):
         event_dates.append(tag.text.strip())
-    for tag in soup.find_all("td", class_="b-statistics__table-col b-statistics__table-col_style_big-top-padding"
-        ):
+    for tag in soup.select("td.b-statistics__table-col.b-statistics__table-col_style_big-top-padding"):
         event_locations.append(tag.text.strip())
         
     # If we're not doing upcoming events, ignore the first row as it's in the future
@@ -254,11 +259,12 @@ def parse_fight_details(soup):
     a df of fight details
     """
     fight_urls = []
-    for tag in soup.find_all("tr", class_="b-fight-details__table-row b-fight-details__table-row__hover js-fight-details-click"
-        ):
-        fight_urls.append(tag["data-link"])
+    for tag in soup.select("tr.row-clickable"):
+        fight_urls.append(urljoin(ufcstats_root, tag["data-href"]))
     fighters_in_event = []
-    for tag in soup.find_all("a", class_="b-link b-link_style_black"):
+    # The 'View Matchup' links on upcoming fights carry the same two classes as the fighter
+    # names, so pick the fighters out by where they point rather than by their text
+    for tag in soup.select('a.b-link.b-link_style_black[href*="/fighter-details/"]'):
         fighters_in_event.append(tag.text.strip())
     fights_in_event = [(fighter_a + " vs. " + fighter_b) for fighter_a,
         fighter_b in zip(fighters_in_event[::2], fighters_in_event[1::2])]
@@ -288,13 +294,14 @@ def parse_fight_details_url(url, config):
     
     fight_urls = []
     
-    for tag in soup.find_all("tr", class_="b-fight-details__table-row b-fight-details__table-row__hover js-fight-details-click"
-        ):
-        fight_urls.append(tag["data-link"])
+    for tag in soup.select("tr.row-clickable"):
+        fight_urls.append(urljoin(ufcstats_root, tag["data-href"]))
         
     fighters_in_event = []
     
-    for tag in soup.find_all("a", class_="b-link b-link_style_black"):
+    # The 'View Matchup' links on upcoming fights carry the same two classes as the fighter
+    # names, so pick the fighters out by where they point rather than by their text
+    for tag in soup.select('a.b-link.b-link_style_black[href*="/fighter-details/"]'):
         fighters_in_event.append(tag.text.strip())
         
     weightclass = []
@@ -304,9 +311,6 @@ def parse_fight_details_url(url, config):
         
     weightclass = [item for item in weightclass if "weight" in item]
         
-    # Remove any 'view matchup that might have been introduced
-    fighters_in_event = [fighter for fighter in fighters_in_event if fighter != "View Matchup"]
-    
     fights_in_event = [(fighter_a + " vs. " + fighter_b) for fighter_a,
         fighter_b in zip(fighters_in_event[::2], fighters_in_event[1::2])]
     
@@ -345,8 +349,7 @@ def parse_fight_results(soup):
     """
     fight_results = []
     fight_results.append(soup.find("h2", class_="b-content__title").text)
-    for tag in soup.find_all("a", class_="b-link b-fight-details__person-link"
-        ):
+    for tag in soup.select("a.b-link.b-fight-details__person-link"):
         fight_results.append(tag.text)
     for tag in soup.find_all("div", class_="b-fight-details__person"):
         for i_text in tag.find_all("i"):
@@ -406,11 +409,11 @@ def parse_fighter_details(soup, fighter_details_column_names):
     a dataframe of fighter details
     """
     fighter_names = []
-    for tag in soup.find_all("a", class_="b-link b-link_style_black"):
+    for tag in soup.select("a.b-link.b-link_style_black"):
         fighter_names.append(tag.text)
     fighter_urls = []
-    for tag in soup.find_all("a", class_="b-link b-link_style_black"):
-        fighter_urls.append(tag["href"])
+    for tag in soup.select("a.b-link.b-link_style_black"):
+        fighter_urls.append(urljoin(ufcstats_root, tag["href"]))
     fighter_details = list(zip(fighter_names[0::3], fighter_names[1::3],
         fighter_names[2::3], fighter_urls[0::3]))
     fighter_details_df = pd.DataFrame(fighter_details, columns=fighter_details_column_names)
