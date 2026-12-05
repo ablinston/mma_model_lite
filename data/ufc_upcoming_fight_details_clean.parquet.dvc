@@ -1,5 +1,5 @@
 outs:
-- md5: 2d186578448516580f4a9cda4a3fc97a
-  size: 2738
+- md5: 6442386b8f992145a0fb36343c0c50e0
+  size: 2736
   hash: md5
   path: ufc_upcoming_fight_details_clean.parquet
