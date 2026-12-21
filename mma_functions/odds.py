@@ -2,12 +2,15 @@ from ablinston_ml import stop_if_not
 from datetime import datetime, timedelta
 import fastparquet as fp
 import joblib
+import logging
 import numpy as np
 import pandas as pd
 import pdb
 
 from mma_functions import dataset, features, utils
 from mma_functions.config import config, model_hyper_params, odds_scrape_config
+
+logger = logging.getLogger(__name__)
 
 # This function takes the odds data and finds the event and bout information from the event details and fight stats data
 
@@ -20,6 +23,9 @@ def add_event_and_bout_to_odds_data(odds_df, event_details_df, stats_df, date_ch
     # event_details_df = updated_event_details_df.copy()
     # stats_df = parsed_fight_stats_df.copy()
     # pdb.set_trace()
+    
+    # The odds often come in as a slice of another data frame, so copy before adding to them
+    odds_df = odds_df.copy()
     
     # First create event and bout dummies if not there
     if "event" not in odds_df.columns:
@@ -81,16 +87,16 @@ def add_event_and_bout_to_odds_data(odds_df, event_details_df, stats_df, date_ch
         
     # Check the new data is a consistent length with the old data
     if len(new_odds_df) != len(odds_df):    
-        print("ERROR: MATCHING EVENTS AND BOUTS TO ODDS CREATED TOO MANY RECORDS")
+        logger.error("Matching events and bouts to odds created too many records")
         return None
         
     # Do a check to see where we have not found UFC events
     ufc_bouts_missing_odds = new_stats_df[new_stats_df["event_date"] > date_check]["bout"][~new_stats_df["bout"].isin(new_odds_df["bout"].tolist())]
-    ufc_events_missing_odds = new_stats_df[new_stats_df["event_date"] > date_check]["event"][~new_stats_df["event"].isin(new_odds_df["event"].tolist())]
+    ufc_events_missing_odds = new_stats_df[new_stats_df["event_date"] > date_check].sort_values("event_date", ascending=False)["event"][~new_stats_df["event"].isin(new_odds_df["event"].tolist())].unique().tolist()
     
     # Give a warning about any that haven't been matched to an event and bout
     if len(ufc_events_missing_odds) > 0:
-        print(f"The following events after {date_check} are missing odds data: {set(ufc_events_missing_odds)}")
+        logger.debug(f"{len(ufc_events_missing_odds)} events after {date_check} are missing odds data: {ufc_events_missing_odds}")
     
     # Remove columns no longer needed    
     new_odds_df = new_odds_df[odds_df.columns]
@@ -574,6 +580,8 @@ def update_odds_on_merged_data(
     # final_data_folder = './data/final_dataset/'
     # average_odds_model_path = './results/average_odds_model.joblib'
     # #########
+    
+    utils.log_heading(logger, "Updating odds on the final dataset")
     
     # Load in the datasets
     fight_odds = fp.ParquetFile(cleaned_fight_odds_data_path).to_pandas()

@@ -1,11 +1,57 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import fastparquet as fp
+import logging
 import numpy as np
 import os
 import pandas as pd
 from rapidfuzz import fuzz, process
 from re import sub
 import shutil
+import sys
+import warnings
+
+logger = logging.getLogger(__name__)
+
+class LogFormatter(logging.Formatter):
+
+    # Headings go out on their own, without the timestamp and level in front
+    def format(self, record):
+        if getattr(record, "heading", False):
+            return record.getMessage()
+        return super().format(record)
+
+def setup_logging(level=logging.INFO):
+    """
+    Sets up the logging for a pipeline script. Call it once at the top of the script.
+
+    arguments:
+    level: the lowest level to show from mma_functions. Use logging.DEBUG to see every page scraped
+    """
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(LogFormatter("%(asctime)s %(levelname)-7s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"))
+
+    # Other packages only get to show warnings and above, some of them are very chatty at info
+    logging.basicConfig(level=logging.WARNING, handlers=[handler], force=True)
+    logging.getLogger("mma_functions").setLevel(level)
+
+    # The models were trained on the GPU, so xgboost warns about moving to the CPU every time one is loaded
+    warnings.filterwarnings("ignore", message=".*(grow_gpu_hist|No visible GPU|Device is changed from GPU)", category=UserWarning)
+
+def log_heading(logger, title, sub_heading=False):
+    """
+    Logs a title with blank lines around it, to split the log into blocks
+
+    arguments:
+    logger: the logger of the module calling this
+    title: the text of the heading
+    sub_heading: True for a smaller title within a block
+    """
+    if sub_heading:
+        text = f"\n--- {title} ---\n"
+    else:
+        text = "\n\n" + "=" * 80 + f"\n{title.upper()}\n" + "=" * 80 + "\n"
+
+    logger.info(text, extra={"heading": True})
 
 def check_identical_excl_string(list1, list2, string1, string2, check_both=False):
     """
@@ -33,7 +79,7 @@ def clear_directory(path):
                 elif entry.is_dir():
                     shutil.rmtree(entry.path)
             except Exception as e:
-                print(f"Failed to delete {entry.path}: {e}")
+                logger.warning(f"Failed to delete {entry.path}: {e}")
 
 def load_parquet(file):
     """Helper function to load a single Parquet file into a DataFrame."""
@@ -63,7 +109,7 @@ def concat_parquets_fastparquet(folder_path):
 
     # Concatenate all DataFrames into one
     combined_df = pd.concat(dataframes, ignore_index=True)
-    print(f"Loaded {len(parquet_files)} files into a single DataFrame.")
+    logger.info(f"Loaded {len(parquet_files)} files into a single DataFrame.")
     
     return combined_df
 
@@ -288,12 +334,12 @@ def parallel_run_function(
                 output_list.append(result)
                 
             except Exception as e:
-                print(f"Error for item {future}: {e}")
+                logger.warning(f"Error for item {future_to_url[future]}: {e}")
 
             # Increment the completed count
             completed_count += 1
             if completed_count % 100 == 0:
-                print("Completed " + str(completed_count) + " of " + str(len(input_list)))
+                logger.info(f"Completed {completed_count} of {len(input_list)}")
                 
     # This ensures that all threads are done
     executor.shutdown(wait=True)
@@ -334,7 +380,7 @@ def save_group_to_parquet(year, group, output_folder, compression):
     """Helper function to save a specific year group to a parquet file."""
     file_path = os.path.join(output_folder, f"{year}.parquet")
     fp.write(file_path, group, compression=compression)
-    print(f"Saved {file_path}")
+    logger.info(f"Saved {file_path}")
 
 def split_by_year_and_save_fastparquet(df, date_column, output_folder, compression="ZSTD"):
     """
@@ -390,7 +436,7 @@ def split_of_columns(df, col_list):
         try:
             df[[col + "_landed", col + "_attempt"]] = df[col].str.split(" of ", expand=True).apply(pd.to_numeric)
         except:
-            print(f"{col} column encountered error")
+            logger.warning(f"{col} column couldn't be split into landed and attempted")
         # df[col + '_accuracy'] = df[col + '_landed'] / df[col + '_attempt']
 
     return df.drop(columns=col_list)

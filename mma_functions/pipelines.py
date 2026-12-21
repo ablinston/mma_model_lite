@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 import fastparquet as fp
 import gc
 import joblib
+import logging
 import matplotlib.pyplot as plt
 import mlflow
 import numpy as np
@@ -13,6 +14,8 @@ import xgboost as xgb
 
 from mma_functions import betfair, cleaning, dataset, elo, evaluation, features, modelling, odds, odds_scraping, parsing, scraping, tracking, utils
 from mma_functions.config import bet_config, betfair_data_config, config, elo_config, model_hyper_params, odds_scrape_config
+
+logger = logging.getLogger(__name__)
 
 # This is the master function for processing all the clean data, calculating variables and merging together
 
@@ -27,6 +30,8 @@ def merge_and_process_all_clean_data(
         ):
     
     # pdb.set_trace()
+
+    utils.log_heading(logger, "Processing cleaned data")
 
     # Read in the data
     events = fp.ParquetFile("./data/" + config["event_details_file_name"].replace(".parquet", "_clean.parquet")).to_pandas()
@@ -110,9 +115,9 @@ def merge_and_process_all_clean_data(
 
     # Check that all the rows are correct
     if rows_before == len(fight_stats):
-        print("Row check PASSED")
+        logger.debug("Row check PASSED")
     else:
-        print("Row check FAILED")
+        logger.error("Row check FAILED")
         raise SystemExit
     del fight_stats_against
 
@@ -163,9 +168,9 @@ def merge_and_process_all_clean_data(
     stat_columns = [col for col in fight_stats.columns if col not in ["date", "event", "bout", "fighter"]]
     fight_stats_hist_check = fight_stats_hist[fight_stats_hist["hist_fights"] == 0]
     if fight_stats_hist_check[["hist_" + s for s in stat_columns]].max().max() == 0:
-        print("Cumulative aggregation check PASSED")
+        logger.debug("Cumulative aggregation check PASSED")
     else:
-        print("Cumulative aggregation check FAILED")
+        logger.error("Cumulative aggregation check FAILED")
         raise SystemExit
     del fight_stats_hist_check
 
@@ -241,9 +246,9 @@ def merge_and_process_all_clean_data(
     fight_stats_hist_last_3_check = fight_stats_hist_last_3[fight_stats_hist_last_3["hist_last_3_fights_fights"] == 0]
 
     if np.isnan(fight_stats_hist_last_3_check[[s for s in stat_columns if s != "hist_last_3_fights_fights"]].max(skipna=True).max(skipna=True)):
-        print("Cumulative aggregation check PASSED")
+        logger.debug("Cumulative aggregation check PASSED")
     else:
-        print("Cumulative aggregation check FAILED")
+        logger.error("Cumulative aggregation check FAILED")
         raise SystemExit
     del fight_stats_hist_last_3_check
 
@@ -315,9 +320,9 @@ def merge_and_process_all_clean_data(
 
     # Check we have the correct number of rows
     if len(fighter_results) == 2 * len(fight_results):
-        print("Row number check PASSED")
+        logger.debug("Row number check PASSED")
     else:
-        print("Merge row check FAILED")
+        logger.error("Merge row check FAILED")
         raise SystemExit
 
     ###########################################################################################
@@ -418,9 +423,9 @@ def merge_and_process_all_clean_data(
 
     # Check row count before and after merge
     if len(fighter_results) == row_count:
-        print("Row number check PASSED")
+        logger.debug("Row number check PASSED")
     else:
-        print("Merge row check FAILED")
+        logger.error("Merge row check FAILED")
         raise SystemExit
     del(row_count)
 
@@ -436,9 +441,9 @@ def merge_and_process_all_clean_data(
     # Date check
     fight_stats_no_na = fight_stats[fight_stats["date_last_fight"].notna() & (fight_stats["date_last_fight"] > fight_stats["date"])]
     if len(fight_stats_no_na) == 0:
-        print("Date of last fight check PASSED")
+        logger.debug("Date of last fight check PASSED")
     else:
-        print("Date of last fight check FAILED")
+        logger.error("Date of last fight check FAILED")
         raise SystemExit
     del(fight_stats_no_na)
 
@@ -514,17 +519,17 @@ def merge_and_process_all_clean_data(
 
     # Check for no duplicate columns that have been merged
     if len([col for col in merged_data.columns if "_x" in col]) == 0:
-        print("Duplicate column check PASSED")
+        logger.debug("Duplicate column check PASSED")
     else:
         duplicates = [col for col in merged_data.columns if "_x" in col]
-        print(f"Duplicate column name check FAILED: {duplicates}")
+        logger.error(f"Duplicate column name check FAILED: {duplicates}")
         raise SystemExit
 
     # Check we have the right number of rows
     if len(merged_data) == len(fight_results):
-        print("Merged data rows check PASSED")
+        logger.debug("Merged data rows check PASSED")
     else:
-        print("Merged data rows check FAILED")
+        logger.error("Merged data rows check FAILED")
         raise SystemExit
 
     # Check for duplicate column names
@@ -886,6 +891,8 @@ def predict_future_events(
     ### Get the models predictions ###
     ##########################################################################################
 
+    utils.log_heading(logger, "Predicting upcoming fights")
+
     # Get the data ready for the model
     X_upcoming, temp1, y_upcoming, temp2, temp3, temp4, temp5 = dataset.prep_data_for_model_training(
         upcoming_fights_for_model,
@@ -950,9 +957,10 @@ def predict_future_events(
          upcoming_fights[upcoming_fights["notformodel_exclusion_reason"] != ""][["date", "event", "fighter1", "fighter2", "notformodel_exclusion_reason"]]
     ])
 
-    print(
-          summary_data.to_string()
-    )
+    # Only log the main columns, the rest are in the csv
+    log_columns = ["fighter1", "Fighter1_win_prob", "Fighter1_win_EV", "fighter2", "Fighter2_win_prob", "Fighter2_win_EV", "Bet_trigger", "notformodel_exclusion_reason"]
+    utils.log_heading(logger, "Predictions", sub_heading=True)
+    logger.info(f"Predictions for {len(betting_data)} fights, {len(summary_data) - len(betting_data)} excluded:\n{summary_data[log_columns].to_string()}")
 
     # Get only the bets to place
     bets_to_place = betting_data[(betting_data["bets"] == 1) & (betting_data["date"] == betting_data["date"].min())].copy()
@@ -963,12 +971,15 @@ def predict_future_events(
     except:
         pass
 
+    utils.log_heading(logger, "Bets to place", sub_heading=True)
+    logger.info(f"{len(bets_to_place)} bets to place")
+
     for i in range(0, len(bets_to_place)):
-        print("")
-        print(f"Bet: {bets_to_place.iloc[i]['Bet_trigger']}")
-        print(f"Win probability: {bets_to_place.iloc[i]['bet_win_prob']:.1f}%")
-        print(f"EV: {bets_to_place.iloc[i]['bet_ev']:.2f} at {bets_to_place.iloc[i]['bet_assumed_odds']:.2f} odds")
-        print(f"Min exchange odds (EV >= {bet_config['min_ev_to_bet']:.2f}): {bets_to_place.iloc[i]['Bet_min_exchange_odds']:.2f}")
+        logger.info(
+            f"Bet: {bets_to_place.iloc[i]['Bet_trigger']}\n"
+            f"Win probability: {bets_to_place.iloc[i]['bet_win_prob']:.1f}%\n"
+            f"EV: {bets_to_place.iloc[i]['bet_ev']:.2f} at {bets_to_place.iloc[i]['bet_assumed_odds']:.2f} odds\n"
+            f"Min exchange odds (EV >= {bet_config['min_ev_to_bet']:.2f}): {bets_to_place.iloc[i]['Bet_min_exchange_odds']:.2f}\n")
 
     # Output the results
     summary_data.to_csv("./results/upcoming_predictions.csv")
@@ -1006,6 +1017,8 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
         Only a success message. Data is saved according to the config
     """
 
+    utils.log_heading(logger, "Scraping new data")
+
     ### check if there are any unparsed events ###
     # pdb.set_trace()
     # read existing event details
@@ -1030,6 +1043,8 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
     ##### Parse upcoming fight data #####
     ###############################################################################
 
+    utils.log_heading(logger, "Upcoming event", sub_heading=True)
+
     # Get a list of upcoming events
     upcoming_events_df = parsing.parse_event_details(
         get_website_soup(config["upcoming_events_url"], fast=True, chrome_binary=config["chrome_binary_location"], time_delay=True),
@@ -1051,22 +1066,24 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
         config=config,
         num_threads=config["num_threads"])
 
-
+    logger.info(f"{len(upcoming_fight_details_df)} fights found for {upcoming_events_df['EVENT'].iloc[0]}")
 
     ###############################################################################
     ### parse all missing events ###
     ###############################################################################
 
+    utils.log_heading(logger, "Completed events", sub_heading=True)
+
     # check if there are any unparsed events
     unparsed_events = False
     # if list_of_unparsed_events is empty then all available events have been parsed
     if not list_of_unparsed_events:
-        print("All available events have been parsed.")
+        logger.info("All available events have been parsed.")
     else:
         # set unparsed_events to true
         unparsed_events = True
         # show list of unparsed events
-        print(list_of_unparsed_events)
+        logger.info(f"New events to parse: {list_of_unparsed_events}")
 
     # if unparsed_events = True
     # the code below continues to run to parse all missing events
@@ -1123,6 +1140,8 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
     ##### Parse new fighter odds data #####
     ###############################################################################
 
+    utils.log_heading(logger, "Fighter odds", sub_heading=True)
+
     # define list of urls of fighters we want new odds data for
     try:
         list_of_unparsed_fighter_odds = list(set(new_parsed_fight_stats_df[new_parsed_fight_stats_df["EVENT"].isin(list_of_unparsed_events)]["FIGHTER"].to_list()))
@@ -1173,6 +1192,8 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
     ##### Update the Betfair odds #####
     ###############################################################################
 
+    utils.log_heading(logger, "Betfair odds", sub_heading=True)
+
     if not skip_betfair_history:
         # Update the odds
         new_parsed_betfair_odds_df = betfair.update_betfair_odds(
@@ -1189,10 +1210,13 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
 
     # Get the upcoming Betfair odds data
     upcoming_betfair_odds = betfair.betfair_get_all_upcoming_odds(betfair_login_config, betfair_data_config)
+    logger.info(f"Betfair odds found for {len(upcoming_betfair_odds)} upcoming fighters")
 
     ###############################################################################
     ##### Parse new fighter data #####
     ###############################################################################
+
+    utils.log_heading(logger, "Fighter details", sub_heading=True)
 
     # Load the saved fighter details and tott datasets from disk — always needed downstream
     parsed_fighter_details_df = fp.ParquetFile("./data/" + config["fighter_details_file_name"]).to_pandas()
@@ -1201,6 +1225,7 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
     if skip_fighter_tott_update:
 
         # Skip the full re-scrape and use the saved datasets as-is
+        logger.info("Skipping the fighter details scrape, using the saved data")
         all_fighter_details_df = parsed_fighter_details_df
         new_parsed_fighter_tott_df = parsed_fighter_tott_df
 
@@ -1314,7 +1339,7 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
             fp.write("./data/" + config["fighter_tott_file_name"], new_parsed_fighter_tott_df, compression="ZSTD")
             
         else:
-            print("Data checks not passed. Data not saved. See previous output messages for more information.")
+            logger.error("Data checks not passed. Data not saved. See the errors above for more information.")
             raise SystemExit
 
     else:
@@ -1353,8 +1378,10 @@ def scrape_all_unparsed_data(skip_betfair_history, config, betfair_login_config,
             fp.write("./data/" + config["event_odds_file_name"], new_parsed_event_odds_df, compression="ZSTD")
             
         else:
-            print("Data checks not passed. Data not saved. See previous output messages for more information.")
+            logger.error("Data checks not passed. Data not saved. See the errors above for more information.")
             raise SystemExit
+
+    logger.info("Raw data saved")
 
     return "Raw data scrape complete."
 
@@ -1911,9 +1938,9 @@ def clean_all_raw_data(events, upcoming_events, upcoming_fight_details, fighters
     
     # Check the row numbers
     if (len(fight_stats_agg) == len(fight_stats[id_cols].drop_duplicates())):
-        print("Row check PASSED")
+        logger.debug("Row check PASSED")
     else:
-        print("Row check FAILED")
+        logger.error("Row check FAILED")
         raise SystemExit
     
     fight_stats_agg["fights"] = 1
@@ -2044,6 +2071,8 @@ def clean_all_raw_data_and_save(config):
     
     """
     # pdb.set_trace()
+    
+    utils.log_heading(logger, "Cleaning raw data")
         
     # Read in the data
     events = fp.ParquetFile("./data/" + config["event_details_file_name"]).to_pandas()
@@ -2107,6 +2136,8 @@ def clean_all_raw_data_and_save(config):
     fp.write("./data/" + config["fighter_names_file_name"],
              cleaned_dict["fighter_names"],
              compression="ZSTD")
+
+    logger.info("Cleaned data saved")
 
     return None
 

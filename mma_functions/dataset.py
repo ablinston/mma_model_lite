@@ -1,15 +1,18 @@
 from ablinston_ml import stop_if_not
 import fastparquet as fp
+import logging
 import numpy as np
 import random
 from sklearn.preprocessing import label_binarize
 from sklearn.utils import resample
 
-from mma_functions import cleaning, evaluation
+from mma_functions import cleaning, evaluation, utils
 from mma_functions.config import config
 
 import pandas as pd
 import polars as pl
+
+logger = logging.getLogger(__name__)
 
 # This function adds formatted names to a data frame based on a cleaned fighter column
 
@@ -163,18 +166,20 @@ def flag_train_test_oot(data, config, test_fighter_list=[]):
     )
     
     # Check the values
-    print(data["train_test_oot_flag"].value_counts(normalize=True))
+    utils.log_heading(logger, "Train, test and OOT samples", sub_heading=True)
+    logger.info(f"Proportion of fights in each sample:\n{data['train_test_oot_flag'].value_counts(normalize=True).to_string()}")
     
-    # Check the backtesting metrics of the chosen sample
-    train_df = data[(data["train_test_oot_flag"] == "train") & ~(data["outcome"].isna()) & ~(data["fighter1_backtesting_odds"].isna()) & ~(data["fighter2_backtesting_odds"].isna())]
+    # Check the backtesting metrics of the chosen sample. Draws and no contests are left out because the
+    # odds give them no probability, so a handful of them swamps the logloss
+    train_df = data[(data["train_test_oot_flag"] == "train") & (data["outcome"].isin(["W/L", "L/W"])) & ~(data["fighter1_backtesting_odds"].isna()) & ~(data["fighter2_backtesting_odds"].isna())]
     
-    test_df = data[(data["train_test_oot_flag"] == "test") & ~(data["outcome"].isna()) & ~(data["fighter1_backtesting_odds"].isna()) & ~(data["fighter2_backtesting_odds"].isna())]
+    test_df = data[(data["train_test_oot_flag"] == "test") & (data["outcome"].isin(["W/L", "L/W"])) & ~(data["fighter1_backtesting_odds"].isna()) & ~(data["fighter2_backtesting_odds"].isna())]
     
     backtesting_metrics_train = evaluation.calculate_metrics_odds(train_df, cleaning.clean_target_column(train_df["outcome"]))
     backtesting_metrics_test = evaluation.calculate_metrics_odds(test_df, cleaning.clean_target_column(test_df["outcome"]))
     
-    print(f"Train odds logloss: {backtesting_metrics_train['X Odds Logloss']}")
-    print(f"Test odds logloss: {backtesting_metrics_test['X Odds Logloss']}")
+    logger.info(f"Train odds logloss: {backtesting_metrics_train['X Odds Logloss']:.4f}")
+    logger.info(f"Test odds logloss: {backtesting_metrics_test['X Odds Logloss']:.4f}")
     
     del [train_df, test_df]
     
@@ -420,7 +425,7 @@ def sample_fighters(df_complete=None, X=None, y=None, n_rows=100, rows_with_bagg
 
     # Do a check to see if n rows is reasonable
     if abs(len(final_df) - n_rows) > (n_rows * 0.05):
-        print(f"WARNING: sample_fighters() function returned a row number > 5% different from target. Sample is {(len(final_df) / n_rows) - 1} of data.")
+        logger.warning(f"sample_fighters() function returned a row number > 5% different from target. Sample is {(len(final_df) / n_rows) - 1} of data.")
 
     # If doing bagging, expand the sample
     if rows_with_bagging is not None:

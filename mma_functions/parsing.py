@@ -1,6 +1,7 @@
 from ablinston_ml.scraping import get_website_soup
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import itertools
+import logging
 import numpy as np
 import pandas as pd
 import re
@@ -8,6 +9,8 @@ import sys
 from urllib.parse import urljoin
 
 from mma_functions import scraping, utils
+
+logger = logging.getLogger(__name__)
 
 # Every url on the ufcstats pages is relative now, both the hrefs and the data-href on the fight
 # rows, so they need a root putting back on. It is the plain http non www form on purpose, because
@@ -117,7 +120,7 @@ def fix_fight_details_bout(fight_details, fight_stats_df):
     
     # Check the new data has the same length of rows
     if len(fight_details) != len(new_fight_details):
-        print("Error when fixing bouts. Inconsistent row number before and after flag merge.")
+        logger.error("Error when fixing bouts. Inconsistent row number before and after flag merge.")
         return None
     
     # Replace bouts where required
@@ -501,7 +504,7 @@ def update_fight_details_data(existing_fights_data, new_events_url_list, config,
                 scrape_results.append(result)  # Collect the result (url, title)
             except Exception as e:
                 url = future_to_url[future]  # Get the URL associated with the failing future
-                print(f"Error for URL {url}: {e}")
+                logger.warning(f"Error for URL {url}: {e}")
 
     # If we want to debug, return the raw scrape results, otherwise clean the results
     if debug:
@@ -509,7 +512,7 @@ def update_fight_details_data(existing_fights_data, new_events_url_list, config,
 
     # Now concatenate the new scrape results into a data frame
     if (len(scrape_results) == 0):
-        print("Error: No new fight details returned")
+        logger.error("No new fight details returned")
         sys.exit()
     elif (len(scrape_results) > 1):
         new_fights_data = pd.concat(scrape_results)
@@ -522,11 +525,7 @@ def update_fight_details_data(existing_fights_data, new_events_url_list, config,
         parsed_fight_details_df = pd.concat([new_fights_data, existing_fights_data])
         del([existing_fights_data, new_fights_data])
     else:
-        print("Error: new parsed fight details have different columns")
-        print("Got:")
-        print(list(new_fights_data.columns))
-        print("Expecting:")
-        print(config["fight_details_column_names"])
+        logger.error(f"New parsed fight details have different columns. Got: {list(new_fights_data.columns)}. Expecting: {config['fight_details_column_names']}")
         sys.exit()
 
     return parsed_fight_details_df
@@ -566,11 +565,11 @@ def update_fight_results_and_stats_data(existing_fight_results_data, existing_fi
                 del([fight_result, fight_stats])
                 
             except Exception as e:
-                print(f"Error for URL {url}: {e}")
+                logger.warning(f"Error for URL {url}: {e}")
     
     # Now concatenate the new scrape results into a data frame
     if (len(scraped_fight_results) == 0):
-        print("Error: No new fight details returned")
+        logger.error("No new fight results returned")
         sys.exit()
     elif (len(scraped_fight_results) > 1):
         new_fight_results_data = pd.concat(scraped_fight_results)

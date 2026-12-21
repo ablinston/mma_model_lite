@@ -6,6 +6,7 @@ from datetime import timedelta
 from functools import partial
 import html
 import json
+import logging
 import pandas as pd
 import random
 from rapidfuzz import fuzz
@@ -18,6 +19,8 @@ from selenium.webdriver.firefox.service import Service
 
 from mma_functions import dataset, parsing, scraping, utils
 from mma_functions.config import bet_config, config, odds_scrape_config
+
+logger = logging.getLogger(__name__)
 
 # This function takes a series of dates from BetFightOdds and converts them to pandas datetime
 
@@ -95,7 +98,7 @@ def find_fighter_odds_url_in_html(soup, fighter_name, odds_urls_overide_df):
     
     # skip if no possible matches found
     if soup.find("table") == None:
-        print(f"Error scraping {fighter_name}: {e}")
+        logger.warning(f"No search results found for {fighter_name}")
         return ""
 
     fighter_name_parts = fighter_name.lower().split()
@@ -124,7 +127,7 @@ def find_fighter_odds_url_in_html(soup, fighter_name, odds_urls_overide_df):
                         if link_tag and not exact_find:
                             # Extract the href attribute (the link)
                             link_url = "https://www.bestfightodds.com" + link_tag.get("href")
-                            print(f"Found exact string: {fighter_name}, Link: {link_url}")
+                            logger.debug(f"Found exact string: {fighter_name}, Link: {link_url}")
                             # Take only the first entry, so flag as found
                             exact_find = True
                             found = True
@@ -135,7 +138,7 @@ def find_fighter_odds_url_in_html(soup, fighter_name, odds_urls_overide_df):
                         if link_tag and not found:
                             # Extract the href attribute (the link)
                             link_url = "https://www.bestfightodds.com" + link_tag.get("href")
-                            print(f"Found string: {fighter_name}, Link: {link_url}")
+                            logger.debug(f"Found string: {fighter_name}, Link: {link_url}")
                             # Take only the first entry, so flag as found
                             found = True
     
@@ -193,7 +196,7 @@ def get_event_odds_data(fighter_list, date, firefox_location, gecko_driver):
                             if link_tag and not found:
                                 # Extract the href attribute (the link)
                                 link_url = "https://www.bestfightodds.com" + link_tag.get("href")
-                                print(f"Found string: {fighter_name}, Link: {link_url}")
+                                logger.debug(f"Found string: {fighter_name}, Link: {link_url}")
                                 # Take only the first entry, so flag as found
                                 found = True
     
@@ -232,7 +235,7 @@ def get_event_odds_data(fighter_list, date, firefox_location, gecko_driver):
             ## AB: ABANDONED THIS FUNCTION HERE. THE IMPORTED TABLES ARE TOO FULL OF CRAP
             
         except Exception as e:
-            print(f"Error scraping {fighter_name}: {e}")
+            logger.warning(f"Error scraping {fighter_name}: {e}")
             return pd.DataFrame()
     
         finally:
@@ -336,11 +339,12 @@ def parallel_scrape_event_odds_fast(
                 result = future.result()
                 scrape_results.append(result)  # Collect the result (url, title)
             except Exception as e:
-                print(f"Error for row {row}: {e}")
+                logger.warning(f"Error for event {future_to_url[future][1]['event_url']}: {e}")
 
             # Increment the completed count
             completed_count += 1
-            print(f"Completed {completed_count} out of {total_events} tasks")
+            if completed_count % 100 == 0:
+                logger.info(f"Completed {completed_count} out of {total_events} tasks")
             
     # This ensures that all threads are done
     executor.shutdown(wait=True)
@@ -440,11 +444,12 @@ def parallel_scrape_odds_fast(
                     event_scrape_results.append(events_result)  # Collect the result (url, title)
                     
                 except Exception as e:
-                    print(f"Error for fighter {future}: {e}")
+                    logger.warning(f"Error for fighter {future_to_url[future]}: {e}")
     
                 # Increment the completed count
                 completed_count += 1
-                print(f"Completed {completed_count} out of {total_fighters} tasks")
+                if completed_count % 100 == 0:
+                    logger.info(f"Completed {completed_count} out of {total_fighters} tasks")
                 
         # This ensures that all threads are done
         executor.shutdown(wait=True)
@@ -465,6 +470,8 @@ def parallel_scrape_odds_fast(
             event_scrape_results.append(events_result)  # Collect the result (url, title)
         
     # pdb.set_trace()    
+    
+    logger.info(f"Odds found for {sum(len(result) > 0 for result in odds_scrape_results)} of {total_fighters} fighters")
     
     # Combine into a df
     if len(odds_scrape_results) > 0:
@@ -520,7 +527,7 @@ def scrape_event_odds_fast(
 
         # skip if no possible matches found
         if soup.find("table") == None:
-            print(f"Error scraping {event_details[1]['event_url']}")
+            logger.warning(f"No tables found for {event_details[1]['event_url']}")
             return pd.DataFrame()
 
         # divs = soup.find_all('div', {'class': 'table-div'})
@@ -564,7 +571,7 @@ def scrape_event_odds_fast(
             if len(df) % 2 == 0:
                 df = dataset.assign_opponents(df)
             else:
-                print(f"Error in length of data for {event_details[1]['event_url']}. Opponent can't be determined")
+                logger.warning(f"Error in length of data for {event_details[1]['event_url']}. Opponent can't be determined")
                 return pd.DataFrame()
             
             # Add on the date
@@ -575,15 +582,15 @@ def scrape_event_odds_fast(
             df.loc[:, odds_scrape_config["events_colnames"]] = df[odds_scrape_config["events_colnames"]].apply(pd.to_numeric, errors="coerce")
             
         else:
-            print("Table not found")
+            logger.warning(f"Odds table not found for {event_details[1]['event_url']}")
             return pd.DataFrame()
     
     except Exception as e:
-        print(f"Error scraping {event_details[1]['event_url']}")
+        logger.warning(f"Error scraping {event_details[1]['event_url']}: {e}")
         return pd.DataFrame()
     
     if len(df) > 0:
-        print(f"Scrape of {event_details[1]['event_url']} successful")
+        logger.debug(f"Scrape of {event_details[1]['event_url']} successful")
         
     return df
 
@@ -614,14 +621,14 @@ async def scrape_fighter_odds_async(
 
         # skip if no possible matches found
         if soup.find("table") == None:
-            print(f"Error scraping {fighter_name}: {e}")
+            logger.warning(f"No search results found for {fighter_name}")
             return pd.DataFrame()
 
         link_url = find_fighter_odds_url_in_html(soup, fighter_name, odds_urls_overide_df)
 
         # Check if a valid output has been found or if we have gone directly to the fighters odds page
         if link_url == "" and (fighter_name not in soup.title.string):
-            print(f"Error scraping {fighter_name}: {e}")
+            logger.warning(f"No odds page found for {fighter_name}")
             return pd.DataFrame()
 
         # Navigate to the website if we're not already there
@@ -656,7 +663,7 @@ async def scrape_fighter_odds_async(
             odds_df = betfightodds_table_to_df(table, fighter_name)
     
     except Exception as e:
-        print(f"Error scraping {fighter_name}: {e}")
+        logger.warning(f"Error scraping {fighter_name}: {e}")
         return pd.DataFrame()
 
     return odds_df
@@ -707,15 +714,15 @@ def scrape_fighter_odds_fast(
 
         # skip if no possible matches found
         if soup.find("table") == None:
-            print(f"Error scraping {fighter_name} with {headers['User-Agent']}")
-            return pd.DataFrame()
+            logger.warning(f"No search results found for {fighter_name}")
+            return pd.DataFrame(), pd.DataFrame()
 
         link_url = find_fighter_odds_url_in_html(soup, fighter_name, odds_urls_overide_df)
 
         # Check if a valid output has been found or if we have gone directly to the fighters odds page
         if link_url == "" and (fighter_name not in soup.title.string):
-            print(f"Error scraping {fighter_name}: {e}")
-            return pd.DataFrame()
+            logger.warning(f"No odds page found for {fighter_name}")
+            return pd.DataFrame(), pd.DataFrame()
 
         # Navigate to the website if we're not already there
         if fighter_name not in soup.title.string:
@@ -758,7 +765,7 @@ def scrape_fighter_odds_fast(
             events_df = pd.DataFrame()
     
     except Exception as e:
-        print(f"Error scraping {fighter_name}: {e}")
+        logger.warning(f"Error scraping {fighter_name}: {e}")
         return pd.DataFrame(), pd.DataFrame()
 
     return odds_df, events_df
@@ -829,7 +836,7 @@ def update_odds_data(existing_odds_data, existing_event_urls, existing_event_odd
         
     # Filter only the fights that are on the specified dates
     if len(new_odds_data) > 0:
-        new_odds_data = new_odds_data[new_odds_data["date"].isin(full_date_list)]
+        new_odds_data = new_odds_data[new_odds_data["date"].isin(full_date_list)].copy()
     
         # Add on the date of the odds scrape
         new_odds_data["notformodel_date_fighter_odd_scrape"] = str(pd.to_datetime("now", utc=True)) # Give the datetime in GMT
@@ -858,11 +865,12 @@ def update_odds_data(existing_odds_data, existing_event_urls, existing_event_odd
         non_ufc_nat_count = nat_date_rows[~nat_date_rows["event"].str.contains("UFC", case=False, na=False)].shape[0]
         non_ufc_nat_percent = (non_ufc_nat_count / total_nat_count * 100) if total_nat_count > 0 else 0
     
-        print(f"Rows with NaT in 'date' and 'event' containing 'UFC': {ufc_nat_count} ({ufc_nat_percent:.2f}%)")
-        print(f"Rows with NaT in 'date' and 'event' not containing 'UFC': {non_ufc_nat_count} ({non_ufc_nat_percent:.2f}%)")
+        logger.info(f"Rows with NaT in 'date' and 'event' containing 'UFC': {ufc_nat_count} ({ufc_nat_percent:.2f}%)")
+        logger.info(f"Rows with NaT in 'date' and 'event' not containing 'UFC': {non_ufc_nat_count} ({non_ufc_nat_percent:.2f}%)")
     
     else:
         # The scrape was unsuccessful
+        logger.warning("No new odds were scraped, keeping the existing odds")
         new_odds_data = existing_odds_data
     
     ###############################
