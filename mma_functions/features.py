@@ -1,4 +1,5 @@
 from ablinston_ml import stop_if_not
+import logging
 import numpy as np
 import pandas as pd
 import pdb
@@ -8,6 +9,8 @@ from mma_functions import cleaning, dataset, utils
 from mma_functions.config import config
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 # This function takes a data frame with stats columns, another dataframe with every fighter's historic stats and calculates adjusted
 # statistics on the stats data. By default, this function adjusts with the opponents Bayes smoothed stats
@@ -149,9 +152,9 @@ def add_fighter_differentials(df, zero_over_zero_fill=1):
 
     # Check that the columns correspond to one another
     if utils.check_identical_excl_string(fighter1_cols, fighter2_cols, "fighter1_", "fighter2_", check_both=True):
-        print("Column correspondence check PASSED")
+        logger.debug("Column correspondence check PASSED")
     else:
-        print("Column correspondence check FAILED")
+        logger.error("Column correspondence check FAILED")
         raise SystemExit
  
     # Split off datetime columns
@@ -202,9 +205,9 @@ def add_fighter_differentials(df, zero_over_zero_fill=1):
 
     # Check rows is consistent
     if (len(df_pl) == len(df)):
-        print("Row number check PASSED")
+        logger.debug("Row number check PASSED")
     else:
-        print("Row number check FAILED")
+        logger.error("Row number check FAILED")
         raise SystemExit
     
     return df_pl.to_pandas()
@@ -849,7 +852,7 @@ def calculate_per_minute_bayesian_stats(fight_stats_hist, bayes_priors_df, bayes
     if len(new_stats_df) == len(fight_stats_hist):
         return new_stats_df
     else:
-        print("Error: per minute stats couldn't be calculated")
+        logger.error("Per minute stats couldn't be calculated")
         return None
 
 # This function takes fight stats and calculates per minute versions on the dataset then returns the full data with added per minute columns
@@ -890,7 +893,7 @@ def calculate_per_minute_stats(fight_stats_hist, excluded_strings=["percent", "f
     if len(stats_df) == len(fight_stats_hist):
         return stats_df
     else:
-        print("Error: per minute stats couldn't be calculated")
+        logger.error("Per minute stats couldn't be calculated")
         return None
 
 # This function takes the merged data or fight stats data and calculates percentages
@@ -908,9 +911,9 @@ def calculate_percentages(merged_data_df, fight_stats_bayes_priors, bayes_alpha_
     
     # Check we have all the corresponding columns
     if ([string.replace("_attempt", "") for string in percent_columns] == [string.replace("_landed", "") for string in landed_columns]):
-        print("Percent column correspodence check PASSED")
+        logger.debug("Percent column correspondence check PASSED")
     else:
-        print("Percent column correspodence check FAILED")
+        logger.error("Percent column correspondence check FAILED")
         raise SystemExit
     
     # Now calculate the percentages
@@ -1104,7 +1107,7 @@ def calculate_win_loss_stats(fighter_results, finishes=["KO/TKO", "Submission"],
     if len(output_data) == len(fighter_results):
         return output_data.copy()
     else:
-        print("Error: win loss stats couldn't be merged")
+        logger.error("Win loss stats couldn't be merged")
         return None
 
 # This function uses the fight stats history to define the type of fighter someone is
@@ -1137,7 +1140,7 @@ def define_fighter_type(fight_stats_hist, fighter_results, config):
     if len(merged_data["fighter_type"]) == len(fight_stats_hist):
         return merged_data["fighter_type"]
     else:
-        print("Error: fighter type couldn't be derived")
+        logger.error("Fighter type couldn't be derived")
         return None
 
 # This function gets the elevation of a location
@@ -1233,7 +1236,7 @@ def switch_fighter1_fighter2(df_original=None, filter_boolean=None, X=None, y=No
     # First, check the type of y. It will be forced to int
     if y is not None:
         if y.dtype != "int32":
-            print("Warning: y vector passed into switch_fighter1_fighter2() is not an int32 type. Output will be forced to int32")
+            logger.warning("y vector passed into switch_fighter1_fighter2() is not an int32 type. Output will be forced to int32")
 
     # Make the filter an array from a list to avoid index issues
     filter_boolean = np.array(list(filter_boolean))

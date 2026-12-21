@@ -1,5 +1,6 @@
 from ablinston_ml import stop_if_not
 import bz2
+import logging
 import numpy as np
 import os
 from pathlib import Path
@@ -18,6 +19,8 @@ from betfairlightweight.filters import market_filter, price_projection, streamin
 from datetime import datetime, date, timedelta, timezone
 import pandas as pd
 import pdb
+
+logger = logging.getLogger(__name__)
 
 def betfair_add_upcoming_bouts_details(betfair_df, upcoming_bouts_df, threshold=75):
     """
@@ -115,7 +118,7 @@ def betfair_bout_get_chosen_odds(bout_df, time_cutoff, average_last_n):
 
     # Check the length is 2 so we have both fighters
     if len(output_df) > 2:
-        print("Error: Data is not the length expected")
+        logger.error("Betfair data is not the length expected")
         pdb.set_trace()
         
     elif len(output_df) == 1:
@@ -152,7 +155,7 @@ def betfair_bout_get_chosen_odds(bout_df, time_cutoff, average_last_n):
             output_df.loc[1, "betfair_exch_odds"] = 1 / (1 - 1 / output_df.loc[0, "betfair_exch_odds"])
             
         else:
-            print("Fighter name not matching")
+            logger.debug("Fighter name not matching")
             # pdb.set_trace()
             return pd.DataFrame() # After checking, they seem to be 'Decision' or 'Submission' and not relevant
         
@@ -437,11 +440,11 @@ def betfair_flag_bz2_as_fight(bz2_path):
         with bz2.open(bz2_path, "rt", encoding="utf-8") as f:
             for line in f:
                 if "Fight Result" in line:
-                    print("found")
+                    logger.debug(f"Fight found in {bz2_path}")
                     return {"filepath": bz2_path, "fight_flag": 1}
                     break
     except:
-        print(f"File not able to be opened: {bz2_path}")
+        logger.warning(f"File not able to be opened: {bz2_path}")
         # pdb.set_trace()
         
     return {"filepath": bz2_path, "fight_flag": 0}
@@ -500,8 +503,7 @@ def betfair_get_all_upcoming_odds(betfair_login_config, betfair_data_config):
             )
             break
         except Exception as e:
-            print(f"An error occurred: {e}")
-            print(f"Attempt {attempt + 1} for getting catalogue failed. Retrying.")
+            logger.warning(f"Attempt {attempt + 1} for getting catalogue failed: {e}")
             time.sleep(5)
     
     
@@ -529,8 +531,7 @@ def betfair_get_all_upcoming_odds(betfair_login_config, betfair_data_config):
             )
             break
         except Exception as e:
-            print(f"An error occurred: {e}")
-            print(f"Attempt {attempt + 1} for getting odds stream failed. Retrying.")
+            logger.warning(f"Attempt {attempt + 1} for getting odds stream failed: {e}")
             time.sleep(5)
     
     # start stream in a new thread (in production would need err handling)
@@ -551,10 +552,9 @@ def betfair_get_all_upcoming_odds(betfair_login_config, betfair_data_config):
             if len(market_books) > 0:
                 break
             else:
-                error()
+                raise ValueError("no market books returned")
         except Exception as e:
-            print(f"An error occurred: {e}")
-            print(f"Attempt {attempt + 1} for getting snapshot failed. Retrying.")
+            logger.warning(f"Attempt {attempt + 1} for getting snapshot failed: {e}")
             # stream.stop()
             # stream = trading.streaming.create_stream(listener=listener)
             time.sleep(5)
@@ -604,11 +604,11 @@ def betfair_stream_to_df(stream=None, stream_snapshot=None, inplay=False, includ
     
     # Initial checks
     if stream is None and stream_snapshot is None:
-        print("Need a valid input stream")
+        logger.error("Need a valid input stream")
         return None
     
     if stream_snapshot is not None and market_catalogues is None:
-        print("stream_snapshot input needs a market catalogue for runner and market names")
+        logger.error("stream_snapshot input needs a market catalogue for runner and market names")
         return None
     
     # Process the market catalogues if present
@@ -773,7 +773,7 @@ def update_betfair_odds(existing_betfair_odds_df, betfair_login_config, download
                 if len(file_list) > 0:
                     break
             except:
-                print(f"No betfair files found to download. Check that the current month, {new_date.month}, has been 'purchased'.")
+                logger.warning(f"No betfair files found to download. Check that the current month, {new_date.month}, has been 'purchased'.")
                 time.sleep(5)
                 # file_list = []
     
@@ -845,5 +845,5 @@ def update_betfair_odds(existing_betfair_odds_df, betfair_login_config, download
             
             return final_odds.drop_duplicates(subset=["fighter", "bout", "event_date"])
     else:
-        print("No new Betfair data to parse")
+        logger.info("No new Betfair data to parse")
         return existing_betfair_odds_df

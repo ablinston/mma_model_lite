@@ -2,6 +2,7 @@ from ablinston_ml.scraping import get_website_soup
 from bs4 import BeautifulSoup
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import inspect
+import logging
 import pandas as pd
 import re
 import string
@@ -9,6 +10,8 @@ import string
 from mma_functions.config import config
 
 import random
+
+logger = logging.getLogger(__name__)
 
 # This function extracts all the event urls from a fighter page on UFCstats.com
 # This is used to find non-UFC events that haven't been parsed
@@ -145,11 +148,12 @@ def parallel_get_all_event_urls_from_fighters(fighter_list_urls, fighter_result_
                 result = future.result()
                 scrape_results.append(result)  # Collect the result (url, title)
             except Exception as e:
-                print(f"Error for URL {url}: {e}")
+                logger.warning(f"Error for URL {future_to_url[future]}: {e}")
 
             # Increment the completed count
             completed_count += 1
-            print(f"Completed {completed_count} out of {total_fighters} tasks")
+            if completed_count % 100 == 0:
+                logger.info(f"Completed {completed_count} out of {total_fighters} tasks")
             
     # This ensures that all threads are done
     executor.shutdown(wait=True)
@@ -170,6 +174,7 @@ def parallel_scrape(url_list, parse_function, output_df=pd.DataFrame(), num_thre
 
     """
     #pdb.set_trace()
+    scraped_count = 0
     with ThreadPoolExecutor(max_workers=num_threads) as executor:
         future_to_url = {executor.submit(get_soup, url): url for url in url_list}
 
@@ -183,9 +188,12 @@ def parallel_scrape(url_list, parse_function, output_df=pd.DataFrame(), num_thre
                 else:
                     result = parse_function(future.result(), **kwargs)
                 output_df = pd.concat([output_df, result])
-                print(f"Scraped url: {url}")
+                scraped_count += 1
+                logger.debug(f"Scraped url: {url}")
             except Exception as exc:
-                print(f"Error scraping {url}: {exc}")
+                logger.warning(f"Error scraping {url}: {exc}")
+
+    logger.info(f"Scraped {scraped_count} of {len(url_list)} pages")
 
     return output_df
 
@@ -209,11 +217,12 @@ def parallel_scrape_event_details(
                 result = future.result()
                 scrape_results.append(result)  # Collect the result (url, title)
             except Exception as e:
-                print(f"Error for URL {url}: {e}")
+                logger.warning(f"Error for URL {future_to_url[future]}: {e}")
 
             # Increment the completed count
             completed_count += 1
-            print(f"Completed {completed_count} out of {total_urls} tasks")
+            if completed_count % 100 == 0:
+                logger.info(f"Completed {completed_count} out of {total_urls} tasks")
             
     # This ensures that all threads are done
     executor.shutdown(wait=True)
@@ -325,7 +334,7 @@ def scrape_event_details(url_list):
             })
 
         except Exception as e:
-            print(f"Error scraping {url}: {e}")
+            logger.warning(f"Error scraping {url}: {e}")
 
     # Convert the list of dictionaries to a DataFrame
     return pd.DataFrame(event_details)

@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import gc
+import logging
 import mlflow
 import numpy as np
 import pandas as pd
@@ -12,6 +13,8 @@ import xgboost as xgb
 
 from mma_functions import dataset, modelling, tracking, utils
 from mma_functions.config import config
+
+logger = logging.getLogger(__name__)
 
 def add_start_elo_to_fight_results(fight_results, fight_stats, config, elo_config):
     
@@ -134,7 +137,7 @@ def derive_start_elos(elo_df, fight_stats_df, elo_constants):
     # Do a check for NAs in the stats used for ELO
     na_count = merged_data["sig_strikes_landed_per_minute_diff"].is_null().sum()
     if na_count > 0:
-        print("Error: NAs found in stats used for calculating ELO")
+        logger.error("NAs found in stats used for calculating ELO")
         return 1, 1
 
     # Convert the constants to numeric
@@ -229,7 +232,7 @@ def derive_start_elos(elo_df, fight_stats_df, elo_constants):
             return start_elo, merged_data
 
 
-    print("ELOs failed to compute after 500 rounds of iteration")
+    logger.error("ELOs failed to compute after 500 rounds of iteration")
     pdb.set_trace()
     return 1, 1
 
@@ -469,8 +472,7 @@ def prep_stats_for_elo_calc(fight_results_df, fight_stats_df, config, start_date
         na_counts_per_event.columns = ["event", "na_count_round1_fight_minutes"]
         na_counts_per_event = na_counts_per_event[na_counts_per_event["na_count_round1_fight_minutes"] > 0]
         if len(na_counts_per_event) > 0:
-            print("Removing bouts from the following events where no fight stats available")
-            print(na_counts_per_event)
+            logger.warning(f"Removing bouts from the following events where no fight stats available:\n{na_counts_per_event.to_string(index=False)}")
             merged_data = merged_data[~merged_data["fighter1_round1_fight_minutes"].isna()]
 
     # Remove any duplicates of fighters on dates

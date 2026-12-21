@@ -1,10 +1,13 @@
 from datetime import datetime
+import logging
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import OrdinalEncoder
 
-from mma_functions import odds
+from mma_functions import odds, utils
 from mma_functions.config import odds_scrape_config
+
+logger = logging.getLogger(__name__)
 
 # This function checks five data frames containing events, fight results and stats. It checks that the same
 # events are covered in each one.
@@ -24,6 +27,8 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     # fight_odds = parsed_odds_df.copy()
     # fighter_details = parsed_fighter_details_df.copy()
     # fighter_tott = parsed_fighter_tott_df.copy()
+    
+    utils.log_heading(logger, "Checking data coverage")
     
     # Create a flag to say whether checks passed
     all_checks_passed = True
@@ -71,22 +76,28 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     missing_events_details = event_details["event"][~event_details["event"].isin(fight_details["event"].tolist())]
     
     if (len(missing_events_details) > 0):
-        print(f"Error: The following events are missing from the fight_details data: {missing_events_details}")
+        logger.error(f"The following events are missing from the fight_details data: {missing_events_details.tolist()}")
         all_checks_passed = False
+    else:
+        logger.debug("Events in fight_details check PASSED")
                     
     # Check that all events are covered in the fight results data
     missing_events_results = event_details["event"][~event_details["event"].isin(fight_results["event"].tolist())]
     
     if (len(missing_events_results) > 0):
-        print(f"Error: The following events are missing from the fight_results data: {missing_events_results}")
+        logger.error(f"The following events are missing from the fight_results data: {missing_events_results.tolist()}")
         all_checks_passed = False
+    else:
+        logger.debug("Events in fight_results check PASSED")
         
     # Check that all events are covered in the fight stats data
     missing_events_stats = event_details["event"][~event_details["event"].isin(fight_stats["event"].tolist())]
     
     if (len(missing_events_stats) > 0):
-        print(f"Error: The following events are missing from the fight_stats data: {missing_events_stats}")
+        logger.error(f"The following events are missing from the fight_stats data: {missing_events_stats.tolist()}")
         all_checks_passed = False
+    else:
+        logger.debug("Events in fight_stats check PASSED")
 
     ## Next, check the fight results details and stats have the same bouts in them
     
@@ -98,14 +109,20 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     missing_bouts_on_stats = list(set(all_bouts[~all_bouts.isin(fight_stats["bout"].tolist())]))
     
     if (len(missing_bouts_on_details) > 0):
-        print(f"Error: The following bouts are missing from the fight_stats data: {missing_bouts_on_details}")
+        logger.error(f"The following bouts are missing from the fight_details data: {missing_bouts_on_details}")
         all_checks_passed = False
+    else:
+        logger.debug("Bouts in fight_details check PASSED")
     if (len(missing_bouts_on_results) > 0):
-        print(f"Error: The following bouts are missing from the fight_stats data: {missing_bouts_on_results}")
+        logger.error(f"The following bouts are missing from the fight_results data: {missing_bouts_on_results}")
         all_checks_passed = False
+    else:
+        logger.debug("Bouts in fight_results check PASSED")
     if (len(missing_bouts_on_stats) > 0):
-        print(f"Error: The following bouts are missing from the fight_stats data: {missing_bouts_on_stats}")
+        logger.error(f"The following bouts are missing from the fight_stats data: {missing_bouts_on_stats}")
         all_checks_passed = False
+    else:
+        logger.debug("Bouts in fight_stats check PASSED")
         
     # Check the event dates on the odds data to see if any are missing
     # We only consider events after 2010 as betting odds generally aren't available in early UFC
@@ -118,8 +135,10 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     missing_events_from_odds = post_2010_events[~post_2010_events.isin(fight_odds["event"].tolist())]
     
     if (len(missing_events_from_odds) > 0):
-        print(f"Error: The following events are missing from the odds data: {missing_events_from_odds}")
+        logger.error(f"The following events are missing from the odds data: {missing_events_from_odds.tolist()}")
         all_checks_passed = False
+    else:
+        logger.debug("Events in odds check PASSED")
     
     # Check if there are any bouts missing from the odds data
     post_2010_bouts = fight_stats["bout"][fight_stats["event"].isin(post_2010_events)]
@@ -127,8 +146,10 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     missing_bouts_from_odds = set(post_2010_bouts[~post_2010_bouts.isin(fight_odds["bout"].tolist())])
     
     if (len(missing_bouts_from_odds) > 0):
-        print(f"Warning: {len(missing_bouts_from_odds)} UFC bouts out of {len(all_bouts)} are missing from the odds data.")
+        logger.warning(f"{len(missing_bouts_from_odds)} UFC bouts out of {len(all_bouts)} are missing from the odds data.")
         # all_checks_passed = False # Not setting to false because some bouts have no odds data because the fighters names are wrong. See UFC 298 for e.g.
+    else:
+        logger.debug("Bouts in odds check PASSED")
         
     # Find which recent events have missing average odds data
     recent_events = event_details["event"][event_details["date"] > "2024-01-01"]
@@ -136,7 +157,9 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     # Find which events are missing mean closing odds
     missing_events_average_odds = recent_events[~recent_events.isin(fight_odds[~fight_odds["mean_closing_odds"].isna()]["event"])].tolist()
     if (len(missing_events_average_odds) > 0):
-        print(f"Warning: The following events are missing from the event odds data: {missing_events_average_odds}")
+        logger.debug(f"The following events are missing from the event odds data: {missing_events_average_odds}")
+    else:
+        logger.debug("Events in event odds check PASSED")
         
     # Find which fighters appear most in missed bouts
     # Split each element into two lists
@@ -163,9 +186,14 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     # Find which fighters are missing from tott data
     missing_fighter_tott = all_fighters[~all_fighters.isin(fighter_tott["fighter"].to_list())].to_list()
     if (len(missing_fighter_tott) > 0):
-        print(f"Error: The following fighters are missing from the fighter_tott data: {missing_fighter_tott}")
+        # A few missing is fine, any more than that and the data doesn't get saved
         if (len(missing_fighter_tott) > 6):
+            logger.error(f"The following fighters are missing from the fighter_tott data: {missing_fighter_tott}")
             all_checks_passed = False
+        else:
+            logger.warning(f"The following fighters are missing from the fighter_tott data: {missing_fighter_tott}")
+    else:
+        logger.debug("Fighters in fighter_tott check PASSED")
     
     # Check where we have missing Betfair odds
     merged_betfair_odds = cleaned_dict["fight_stats_agg"][["event", "bout", "fighter", "date"]].merge(
@@ -179,13 +207,12 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     # Find the percentage missing where it is a UFC event
     percent_missing_betfair = merged_betfair_odds[merged_betfair_odds["event"].str[0:3] == "ufc"]["betfair_exch_odds"].isna().mean() * 100
     
-    print(f"There are {percent_missing_betfair} % of fighters with missing Betfair exchange odds in UFC events since {config['min_training_date']}")
+    logger.info(f"{percent_missing_betfair:.1f}% of fighters are missing Betfair exchange odds in UFC events since {config['min_training_date']}")
     
     # Get the most missing fighters
     missing_betfair_fighter_counts = merged_betfair_odds[merged_betfair_odds["betfair_exch_odds"].isna()]["fighter"].value_counts()
     
-    print("The most missing fighters from Betfair exchange odds are:")
-    print(missing_betfair_fighter_counts.head(20))
+    logger.debug(f"The most missing fighters from Betfair exchange odds are:\n{missing_betfair_fighter_counts.head(10).to_string(header=False)}")
 
     # te = merged_betfair_odds[merged_betfair_odds['betfair_exch_odds'].isna()]
     
@@ -194,7 +221,10 @@ def check_data_coverage(event_details_df, fight_details_df, fight_results_df, fi
     
     missing_percent_upcoming = merged_upcoming["betfair_exch_odds"].isna().mean() * 100
     
-    print(f"There are {missing_percent_upcoming} % missing Betfair odds from upcoming fights")
+    if missing_percent_upcoming > 0:
+        logger.warning(f"{missing_percent_upcoming:.1f}% of Betfair odds are missing from upcoming fights")
+    else:
+        logger.debug("Betfair odds for upcoming fights check PASSED")
     # if missing_percent_upcoming > 50:
     #     all_checks_passed = False
     
