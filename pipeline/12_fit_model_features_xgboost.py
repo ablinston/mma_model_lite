@@ -8,7 +8,7 @@ from hyperopt.atpe import suggest as atpe_suggest
 from hyperopt.early_stop import no_progress_loss
 import hyperopt
 import itertools
-import lightgbm as lgb
+# import lightgbm as lgb
 import mlflow
 import pickle
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
@@ -125,7 +125,7 @@ X_train = None
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
-mlflow.set_experiment("fights_gt2_post_data_fix_v20")
+mlflow.set_experiment("fights_gt2_v3")
 
 
 ##########################################################################################
@@ -146,17 +146,17 @@ space = {
 # Set the hyperopt parameters for the inner optimisation
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
-     "learning_rate": hp.uniform("learning_rate", 0.002, 0.2), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
-     "min_child_weight": hp.quniform("min_child_weight", 8, 21, 1), # The min observations that should be left in a leaf node    
+     "learning_rate": hp.uniform("learning_rate", 0.01, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
+     "min_child_weight": hp.quniform("min_child_weight", 5, 21, 1), # The min observations that should be left in a leaf node    
      "subsample": 0.85,
      "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.4, 0.01),
      "max_depth": hp.quniform("max_depth", 1, 8, 1),
-     "max_bin": 180, # used in the hist method to speed up, this says how many bins the vars should be split into
+     "max_bin": 130, # used in the hist method to speed up, this says how many bins the vars should be split into
      "objective": "multi:softprob", # Multi classification objective
      "eval_metric": "mlogloss",       # Evaluation metric
      "tree_method": "hist",      # Use GPU accelerated algorithm
-     "device": "cuda",           # Use CUDA / GPU
-     "predictor": "gpu_predictor",   # Use GPU for prediction
+    #  "device": "cuda",           # Use CUDA / GPU
+    #  "predictor": "gpu_predictor",   # Use GPU for prediction
      "verbosity": 1,
      "num_class": no_of_classes,
      "n_folds": config["cv_folds"],
@@ -189,7 +189,7 @@ space = {
     # Set the feature objective params
     "max_evals": 1000,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": hp.choice("num_of_features", [171]), # , 1000, 2000, len(X_train_master)]),
+    "num_of_features": hp.choice("num_of_features", [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 220, 240, 260, 280, 300, 350, 400, 500]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 50
 }
