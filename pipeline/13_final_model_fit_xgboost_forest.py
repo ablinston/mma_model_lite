@@ -30,7 +30,7 @@ from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import config, final_model_features, model_hyper_params, xgboost_params
 
 # Set the new model version number
-new_version_number = "5.0.0d5"
+new_version_number = "4.4.test"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
