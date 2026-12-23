@@ -8,6 +8,7 @@ __pycache__/
 
 *.db
 data/raw_betfair/*
+data/qa_*
 mlruns/
 *xgb
 mlflow.db
