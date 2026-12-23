@@ -1256,9 +1256,9 @@ def switch_fighter1_fighter2(df_original=None, filter_boolean=None, X=None, y=No
     # Undo any cleaning that's been done on the data
     df = cleaning.undo_clean_inf(df)
 
-    # Swap column names
-    swap_dict = {"fighter1": "fighter2", "fighter2": "fighter1"}
-    df.columns = df.columns.str.replace(r"fighter1|fighter2", lambda x: swap_dict.get(x.group(0), x.group(0)), regex=True)
+    # Swap column names. The base margins are named by outcome rather than fighter, wl being fighter1's odds and lw fighter2's
+    swap_dict = {"fighter1": "fighter2", "fighter2": "fighter1", "wl_base_margin": "lw_base_margin", "lw_base_margin": "wl_base_margin"}
+    df.columns = df.columns.str.replace(r"fighter1|fighter2|wl_base_margin|lw_base_margin", lambda x: swap_dict.get(x.group(0), x.group(0)), regex=True)
 
     # # First rename fighter1 columns
     # df.columns = df.columns.str.replace('fighter1', 'fighterX')

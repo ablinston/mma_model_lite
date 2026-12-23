@@ -6,6 +6,7 @@ import gc
 from hyperopt import hp, STATUS_OK, tpe, fmin, rand, Trials # hyperparameter optimisation functions
 from hyperopt.atpe import suggest as atpe_suggest
 from hyperopt.early_stop import no_progress_loss
+from hyperopt.pyll import scope
 import hyperopt
 import itertools
 # import lightgbm as lgb
@@ -28,6 +29,7 @@ from mma_functions.dataset import list_swap_fighter1_fighter2, prep_data_for_mod
 from mma_functions.features import switch_fighter1_fighter2
 from mma_functions import modelling
 from mma_functions.modelling import objective_xgboost_features_mlflow
+from mma_functions.tracking import get_params_by_run_name
 from mma_functions.config import config, feature_control, model_hyper_params
 
 np.warnings = warnings # to avoid ATPE error with hyperopt
@@ -131,7 +133,8 @@ X_train = None
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
-mlflow.set_experiment("fights_gt2_v3")
+experiment_name = "fights_gt2_v4"
+mlflow.set_experiment(experiment_name)
 
 
 ##########################################################################################
@@ -144,7 +147,7 @@ space = {
     # Set the feature objective params
     "max_evals": 150,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": hp.choice("num_of_features", [i for i in range(30, 700, 10)]), # , 1000, 2000, len(X_train_master)]),
+    "num_of_features": scope.int(hp.quniform("num_of_features", 30, 300, 5)),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 25
 }
@@ -158,10 +161,10 @@ trim_model_features = True
 # Set the hyperopt parameters for the inner optimisation
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
-     "learning_rate": hp.uniform("learning_rate", 0.002, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
+     "learning_rate": hp.uniform("learning_rate", 0.005, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
      "min_child_weight": hp.quniform("min_child_weight", 8, 21, 1), # The min observations that should be left in a leaf node    
      "subsample": 0.85,
-     "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.4, 0.01),
+     "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.8, 0.01),
      "max_depth": hp.quniform("max_depth", 1, 8, 1),
      "max_bin": 100, # used in the hist method to speed up, this says how many bins the vars should be split into
      "objective": "multi:softprob", # Multi classification objective
@@ -174,9 +177,9 @@ params_inner = {
      "n_folds": config["cv_folds"],
      "random_state": config["seed_all"] + 39,
      "num_iterations": 5000,
-     "early_stopping_rounds": 10,
-     # 'reg_alpha': hp.uniform('reg_alpha', 0, 1), # L1 regularisation
-     # 'reg_lambda': hp.uniform('reg_lambda', 0, 5), # L2 regularisation
+     "early_stopping_rounds": 20,
+     'reg_alpha': hp.uniform('reg_alpha', 0, 1), # L1 regularisation
+     'reg_lambda': hp.uniform('reg_lambda', 0, 5), # L2 regularisation
      "gamma": hp.uniform("gamma", 0, 10), # controls when the nodes have a sufficient enough split
      "exclude_split_other_from_train": True, # hp.choice('exclude_split_other_from_train', [True, False]),  # Almost all best trials end up with this as True
      "switch_all_fighters_and_stack": model_hyper_params["switch_all_fighters_and_stack"],
@@ -192,12 +195,12 @@ modelling.X_train_master = X_train_master
 modelling.y_train = y_train
 modelling.params_inner = params_inner
 
+
 best = fmin(fn=objective_xgboost_features_mlflow,
             space=space,
             algo=atpe_suggest,
             max_evals=100,
             trials=trials)
-
 
 
 # Find more accurate parameters
@@ -213,7 +216,7 @@ space = {
     # Set the feature objective params
     "max_evals": 1000,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": hp.choice("num_of_features", [191]), # , 1000, 2000, len(X_train_master)]),
+    "num_of_features": hp.choice("num_of_features", [196]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 50
 }
@@ -227,7 +230,7 @@ best = fmin(fn=objective_xgboost_features_mlflow,
 # # Output the feature set if we want to use it for the model
 # X_train.columns.to_series().to_csv('./results/2014+_feature_set_6.csv', index = False)
 # Convert column names to a list
-column_names = X_train_master.columns.tolist()[0:170]
+column_names = X_train_master.columns.tolist()[0:196]
 
 # Ensure that both fighter1 and fighter2 versions of columns are in there
 column_names = column_names + list_swap_fighter1_fighter2(column_names)
@@ -238,3 +241,20 @@ if trim_model_features:
 # Save to a YAML file
 with open("./configs/final_model_features.yaml", "w") as file:
     dump(pd.Series(column_names).unique().tolist(), file, default_flow_style=False)
+
+# Save the parameters from the run picked out in MLflow so script 13 can read them in. Left as None it saves nothing
+run_name = "adorable-cow-177"
+
+if run_name:
+    run_params = get_params_by_run_name(experiment_name, run_name)
+
+    # MLflow gives everything back as strings. Whole numbers go back to ints as xgboost won't take a max_depth of 6.0
+    for key, value in run_params.items():
+        try:
+            value = float(value)
+            run_params[key] = int(value) if value.is_integer() else value
+        except ValueError:
+            pass
+
+    with open("./configs/xgboost_params.yaml", "w") as file:
+        dump(run_params, file, default_flow_style=False)

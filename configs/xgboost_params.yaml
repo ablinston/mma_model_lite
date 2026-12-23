@@ -1,0 +1,10 @@
+colsample_bytree: 0.55
+gamma: 1.142246466591165
+learning_rate: 0.03889138309055028
+max_depth: 6
+max_evals: 1000
+min_child_weight: 21
+num_of_features: 196
+random_evals: 30
+reg_alpha: 0.9461917124685697
+reg_lambda: 4.796946748229284

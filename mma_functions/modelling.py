@@ -567,7 +567,9 @@ def objective_cv_randomforest_mlflow(
 
 def objective_cv_xgboost(
         params):
-
+    
+    # import here to avoid unnecessary install for other modelling functions
+    from hyperopt import STATUS_FAIL, STATUS_OK
     # pdb.set_trace()
     
     try:
@@ -736,7 +738,7 @@ def objective_cv_xgboost(
         
     except Exception as e:
         print(f"Skipping trial due to error: {e}")
-        return {"loss": float("inf"), "status": hyperopt.STATUS_FAIL}
+        return {"loss": float("inf"), "status": STATUS_FAIL}
         
         
 
@@ -876,7 +878,7 @@ def objective_cv_xgboost_mlflow(
 
 def objective_xgboost_features_mlflow(
         params):
-
+    
     # Imported here rather than at the top. hyperopt is not in requirements.txt, and pipelines.py
     # imports this module for the main pipeline, which has no need of it
     from hyperopt import fmin, rand, STATUS_OK, Trials
