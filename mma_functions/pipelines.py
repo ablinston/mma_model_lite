@@ -1657,6 +1657,23 @@ def btest_model_and_log_mlflow(actuals_data, prediction_probabilities, breakdown
 
             rolling_logloss.to_csv("results/temp/summary.csv", index=False)
             mlflow.log_artifact("results/temp/summary.csv", "Rolling logloss")
+
+        # Log the logloss by quartile of the odds, to see whether the model holds up both when the
+        # odds do well and when they do badly
+        quartile_logloss = evaluation.log_loss_by_odds_quartile(
+            actuals_data,
+            prediction_probabilities,
+            actuals_data["target"])
+
+        print(quartile_logloss)
+
+        quartile_logloss.to_csv("results/temp/summary.csv", index=False)
+        mlflow.log_artifact("results/temp/summary.csv", "Odds quartile logloss")
+
+        for split in quartile_logloss["Split"].unique():
+            split_df = quartile_logloss[quartile_logloss["Split"] == split]
+            fig, ax = evaluation.metric_chart(x=split_df["Quartile"], y_model=split_df["Logloss"], y_odds=split_df["X Odds Logloss"], x_label=split + " quartile", y_label="Logloss")
+            mlflow.log_figure(fig, "Odds quartile logloss/" + split.lower().replace(" ", "_") + "_quartiles.png")
     
     # # Log the parameters of the model
     # mlflow.log_params(model['params'])
