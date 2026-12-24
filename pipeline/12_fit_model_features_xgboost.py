@@ -162,10 +162,10 @@ trim_model_features = True
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
      "learning_rate": hp.uniform("learning_rate", 0.005, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
-     "min_child_weight": hp.quniform("min_child_weight", 8, 21, 1), # The min observations that should be left in a leaf node    
-     "subsample": 0.85,
+     "min_child_weight": hp.quniform("min_child_weight", 8, 30, 1), # The min observations that should be left in a leaf node    
+     "subsample": hp.quniform("subsample", 0.2, 1, 0.01), #0.85,
      "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.8, 0.01),
-     "max_depth": hp.quniform("max_depth", 1, 8, 1),
+     "max_depth": hp.quniform("max_depth", 1, 10, 1),
      "max_bin": 100, # used in the hist method to speed up, this says how many bins the vars should be split into
      "objective": "multi:softprob", # Multi classification objective
      "eval_metric": "mlogloss",       # Evaluation metric
@@ -178,8 +178,8 @@ params_inner = {
      "random_state": config["seed_all"] + 39,
      "num_iterations": 5000,
      "early_stopping_rounds": 20,
-     'reg_alpha': hp.uniform('reg_alpha', 0, 1), # L1 regularisation
-     'reg_lambda': hp.uniform('reg_lambda', 0, 5), # L2 regularisation
+     'reg_alpha': hp.uniform('reg_alpha', 0, 5), # L1 regularisation
+     'reg_lambda': hp.uniform('reg_lambda', 0, 10), # L2 regularisation
      "gamma": hp.uniform("gamma", 0, 10), # controls when the nodes have a sufficient enough split
      "exclude_split_other_from_train": True, # hp.choice('exclude_split_other_from_train', [True, False]),  # Almost all best trials end up with this as True
      "switch_all_fighters_and_stack": model_hyper_params["switch_all_fighters_and_stack"],
