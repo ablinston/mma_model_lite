@@ -324,7 +324,10 @@ def log_final_data_stats(df, log_csv_path, config):
 
 # This function applies filters to the data for records we aren't interested in modelling and testing.
 
-def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False):
+# min_train_fights lets fighters with less history into the training sample only. Test, OOT and the test period of every CV
+# fold always need 3 fights
+
+def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=3):
 
     # pdb.set_trace()    
 
@@ -334,7 +337,17 @@ def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False):
     # Remove any unrealistic odds
     df.loc[(df["fighter1_true_closing_odds"] >= 15) | (df["fighter2_true_closing_odds"] >= 15), "notformodel_exclusion_reason"] = "Odds out of range"
 
-    df.loc[(df["fighter1_hist_fights"] <= 2) | (df["fighter2_hist_fights"] <= 2), "notformodel_exclusion_reason"] = "Fights < 3"
+    too_few_fights = (df["fighter1_hist_fights"] <= 2) | (df["fighter2_hist_fights"] <= 2)
+
+    if min_train_fights < 3:
+        train_only = too_few_fights & (df["train_test_oot_flag"] == "train") & (df["fighter1_hist_fights"] >= min_train_fights) & (df["fighter2_hist_fights"] >= min_train_fights)
+        too_few_fights = too_few_fights & ~train_only
+
+        # The CV test periods sit inside the training sample, so these have to come out of those too
+        for fold_col in [col for col in df.columns if "notformodel_fold_" in col]:
+            df.loc[train_only & (df[fold_col] == "test"), fold_col] = "excluded"
+
+    df.loc[too_few_fights, "notformodel_exclusion_reason"] = "Fights < 3"
 
     # Find anyone with missing true odds
     df.loc[(df["fighter1_true_closing_odds"].isna()) | (df["fighter2_true_closing_odds"].isna()), "notformodel_exclusion_reason"] = "Missing odds"

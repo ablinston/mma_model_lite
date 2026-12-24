@@ -5,6 +5,7 @@ exclude_strings:
   - open_odds
   - backtesting
   - diff_true_closing_odds
+  - odds
 
 # List the precise feature name to be included in EVERY model that will be trained
 include_features:

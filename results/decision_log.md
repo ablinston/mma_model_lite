@@ -43,3 +43,5 @@ Don't place bets to get filled unless the Betfair odds at 5pm GMT give a positiv
     * **keep at 15**: Tried making it variable but seem to lead to some overfitting
 * Randomising odds in training data:
     * **Don't use**: it didn't improve overall fit, didn't really reduce variance when testing randomised odds. Just ensure to do the sensitivity testing for the model to check what possible returns would have been.
+* Early stopping sample in xgboost forest:
+    * **Use the test data**: Tried stopping each model on the 40% of training fights left out of its own sample instead, but the OOT logloss was still better when stopping on the test data. It does mean the test logloss is a bit flattering, so go by OOT when judging the forest.

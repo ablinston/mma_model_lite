@@ -30,13 +30,13 @@ from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import config, final_model_features, model_hyper_params, xgboost_params
 
 # Set the new model version number
-new_version_number = "5.0.0d7"
+new_version_number = "5.0.0d5.1"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 ##########################################################################################
 ### Feature selection using config ###
@@ -196,7 +196,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
 
 
 # Set the final number of models
-final_forest_size = 15
+final_forest_size = 7
 
 
 # Save the model

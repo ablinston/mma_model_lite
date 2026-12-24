@@ -43,7 +43,7 @@ data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() 
 ##########################################################################################
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 if model_hyper_params["switch_all_fighters_and_stack"] == True:
     data = pd.concat([
@@ -133,7 +133,7 @@ X_train = None
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
-experiment_name = "fights_gt2_v7"
+experiment_name = "fights_gt2_v4"
 mlflow.set_experiment(experiment_name)
 
 
@@ -147,7 +147,7 @@ space = {
     # Set the feature objective params
     "max_evals": 150,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": scope.int(hp.quniform("num_of_features", 30, 300, 5)),
+    "num_of_features": scope.int(hp.quniform("num_of_features", 30, 350, 5)),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 25
 }
@@ -205,7 +205,7 @@ best = fmin(fn=objective_xgboost_features_mlflow,
 #########################################
 ### MANUALLY SET
 
-chosen_number_of_features = 198
+chosen_number_of_features = 196
 
 #########################################
 
@@ -253,7 +253,7 @@ with open("./configs/final_model_features.yaml", "w") as file:
 #########################################
 ### MANUALLY SET
 
-run_name = "gregarious-rook-248"
+run_name = "adorable-cow-177"
 
 #########################################
 

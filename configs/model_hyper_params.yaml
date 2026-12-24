@@ -15,6 +15,9 @@ switch_fighters_randomly: False
 # Set whether we include differential features only in the model features
 differential_features_only: False
 
+# Set the minimum number of past fights both fighters need to be in the training data. Testing always needs 3, including the CV test folds, so 3 here means no extra training fights
+min_train_fights: 3
+
 # Set which loss function to use. mlogloss is the most common, but ev_loss_function is the custom one I made
 loss_function: logloss
 
