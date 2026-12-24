@@ -30,7 +30,7 @@ from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import config, final_model_features, model_hyper_params, xgboost_params
 
 # Set the new model version number
-new_version_number = "4.4.test"
+new_version_number = "5.0.0d7"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
@@ -82,13 +82,13 @@ params = {
     "objective": "multi:softprob", # Multi classification objective
     "eval_metric": "mlogloss",       # Evaluation metric
     "tree_method": "hist",      # Use GPU accelerated algorithm
-    # "device": "cuda",           # Use CUDA / GPU
-    # "predictor": "gpu_predictor",   # Use GPU for prediction
+    "device": "cuda",           # Use CUDA / GPU
+    "predictor": "gpu_predictor",   # Use GPU for prediction
     "verbosity": 1,
     "num_class": no_of_classes,
     "random_state": config["seed_all"] + 38,
     "num_iterations": 5000,
-    "early_stopping_rounds": 30,
+    "early_stopping_rounds": 50,
     "win_loss_only": True,
     "switch_fighters_randomly": False if model_hyper_params["switch_all_fighters_and_stack"] else model_hyper_params["switch_fighters_randomly"], # Set whether each tree should have randomised fighters
     "loss_function" : model_hyper_params["loss_function"],
@@ -122,7 +122,7 @@ xgboost_single = train_ensemble_xgboost(
     num_boost_round=5000,
     colsample_bynode=1,
     subsample=1, # A subsample of 1 skips the fighter sampling and bootstrapping
-    early_stopping_rounds=30,
+    early_stopping_rounds=50,
     params=params
     )
 

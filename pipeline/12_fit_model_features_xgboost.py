@@ -133,7 +133,7 @@ X_train = None
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
-experiment_name = "fights_gt2_v4"
+experiment_name = "fights_gt2_v7"
 mlflow.set_experiment(experiment_name)
 
 
@@ -202,13 +202,19 @@ best = fmin(fn=objective_xgboost_features_mlflow,
             max_evals=100,
             trials=trials)
 
+#########################################
+### MANUALLY SET
+
+chosen_number_of_features = 198
+
+#########################################
 
 # Find more accurate parameters
 trials = Trials()
 
 params_inner.update({
     "learning_rate": hp.uniform("learning_rate", 0.002, 0.1),
-    "max_bin": 180
+    "max_bin": 256
 })
 modelling.params_inner = params_inner
 
@@ -216,7 +222,7 @@ space = {
     # Set the feature objective params
     "max_evals": 1000,
     "random_evals": 30, # how many random trials to run before handing over to ATPE
-    "num_of_features": hp.choice("num_of_features", [196]), # , 1000, 2000, len(X_train_master)]),
+    "num_of_features": hp.choice("num_of_features", [chosen_number_of_features]), # , 1000, 2000, len(X_train_master)]),
     "split_dec_or_other": False, # model_hyper_params['split_or_other_exclude'], # Want it to be in the test data for cross validation regardless
     "hyperopt_early_stopping": 50
 }
@@ -230,7 +236,7 @@ best = fmin(fn=objective_xgboost_features_mlflow,
 # # Output the feature set if we want to use it for the model
 # X_train.columns.to_series().to_csv('./results/2014+_feature_set_6.csv', index = False)
 # Convert column names to a list
-column_names = X_train_master.columns.tolist()[0:196]
+column_names = X_train_master.columns.tolist()[0:chosen_number_of_features]
 
 # Ensure that both fighter1 and fighter2 versions of columns are in there
 column_names = column_names + list_swap_fighter1_fighter2(column_names)
@@ -243,7 +249,14 @@ with open("./configs/final_model_features.yaml", "w") as file:
     dump(pd.Series(column_names).unique().tolist(), file, default_flow_style=False)
 
 # Save the parameters from the run picked out in MLflow so script 13 can read them in. Left as None it saves nothing
-run_name = "adorable-cow-177"
+
+#########################################
+### MANUALLY SET
+
+run_name = "gregarious-rook-248"
+
+#########################################
+
 
 if run_name:
     run_params = get_params_by_run_name(experiment_name, run_name)
