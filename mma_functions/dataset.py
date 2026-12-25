@@ -392,6 +392,9 @@ def remove_duplicate_fighter_pairs(df):
 
 # rows_with_bagging is how many rows the final data should have after bagging 
 
+# The rows that weren't selected are returned as well, so they can be used for early stopping. They are split off before the
+# bagging, otherwise selected rows that the bootstrap happened to miss would end up in there too
+
 def sample_fighters(df_complete=None, X=None, y=None, n_rows=100, rows_with_bagging=None):
     
     # pdb.set_trace()
@@ -417,7 +420,9 @@ def sample_fighters(df_complete=None, X=None, y=None, n_rows=100, rows_with_bagg
     # Get the selected fighters
     selected_fighters = fighters_counts[fighters_counts["select_flag"] == 1]["index"].tolist()
     
-    final_df = df[df["notformodel_fighter1"].isin(selected_fighters) | df["notformodel_fighter2"].isin(selected_fighters)]
+    selected_rows = df["notformodel_fighter1"].isin(selected_fighters) | df["notformodel_fighter2"].isin(selected_fighters)
+    final_df = df[selected_rows]
+    unselected_df = df[~selected_rows]
 
     # Do a check to see if n rows is reasonable
     if abs(len(final_df) - n_rows) > (n_rows * 0.05):
@@ -430,9 +435,9 @@ def sample_fighters(df_complete=None, X=None, y=None, n_rows=100, rows_with_bagg
     # Now return the selected data
     if df_complete is None:
         # Return an X and y
-        return final_df.drop(columns="y"), final_df["y"]
+        return final_df.drop(columns="y"), final_df["y"], unselected_df.drop(columns="y"), unselected_df["y"]
     else:
-        return final_df
+        return final_df, unselected_df
 
 # This function removes columns from training data that seem arbitrary and could lead to over-fitting
 

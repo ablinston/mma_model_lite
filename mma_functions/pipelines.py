@@ -2162,11 +2162,11 @@ def clean_all_raw_data_and_save(config):
 
 # This function will create a random forest of boosted trees.
 
-def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_models=10, num_boost_round=500, colsample_bynode=0.8, subsample=0.8, early_stopping_rounds=30, params=None, verbose_eval=False):
+def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_models=10, num_boost_round=500, colsample_bynode=0.8, subsample=0.8, early_stopping_rounds=30, params=None, verbose_eval=False, early_stop_on_unsampled=False):
     """
-    Trains an ensemble of boosted trees with random feature and row sampling for each model. Every
-    model early stops on the same validation sample, which is passed in so it can be the out of
-    time one sitting after everything in X.
+    Trains an ensemble of boosted trees with random feature and row sampling for each model. By
+    default every model early stops on the same validation sample, which is passed in so it can be
+    the out of time one sitting after everything in X.
 
     Parameters:
     - X (pd.DataFrame): Feature matrix for training.
@@ -2180,6 +2180,7 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
     - subsample (float): Fraction of rows to sample for each model.
     - early_stopping_rounds (int): Number of rounds for early stopping.
     - params (dict): Parameters for the XGBoost model.
+    - early_stop_on_unsampled (bool): If True, each model early stops on the rows of X left out of its own sample instead of X_val. Needs a subsample below 1, otherwise there is nothing left out.
 
     Returns:
     - models (list): List of trained XGBoost models.
@@ -2228,7 +2229,7 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
         
         # Randomly sample rows with replacement for the training set
         if subsample < 1:
-            X_train_df, y_train_df = dataset.sample_fighters(
+            X_train_df, y_train_df, X_unsampled, y_unsampled = dataset.sample_fighters(
                 X=X, 
                 y=y, 
                 n_rows=int(len(X) * subsample),
@@ -2271,8 +2272,13 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
             X_train_df = X_train_df.copy()[y_train_df.isin([0, 2])]
             y_train_df = y_train_df.copy()[y_train_df.isin([0, 2])]
 
-        # Every model validates against the same sample, so take a copy to cut down per model
-        X_val_df = X_val.copy()
+        # Take a copy of the early stopping sample to cut down per model
+        if early_stop_on_unsampled:
+            X_val_df = X_unsampled.copy()
+            y_val_df = y_unsampled.copy()
+        else:
+            X_val_df = X_val.copy()
+            y_val_df = y_val.copy()
 
         # Get the odds for the custom loss function if needed
         train_fighter1_odds = X_train_df["train_fighter1_odds"].to_numpy()
@@ -2293,7 +2299,7 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
         
         # Create the DMatrix for XGBoost with the bootstrap sample for training and the validation sample passed in
         dmatrix_train = xgb.DMatrix(X_train_df, label=y_train_df, base_margin=base_margin_train)
-        dmatrix_val = xgb.DMatrix(X_val_df[X_train_df.columns], label=y_val, base_margin=base_margin_val)
+        dmatrix_val = xgb.DMatrix(X_val_df[X_train_df.columns], label=y_val_df, base_margin=base_margin_val)
         
         # Train the model
         if params["calibrate_models"]: # Calibration doesn't work with EV loss function at the moment. Not built.
@@ -2311,7 +2317,7 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
             # Train the model in a way compatible with SKLearn
             raw_model = xgb.XGBClassifier(params)
             raw_model.fit(X_train_aug, y_train_aug,
-                          eval_set=[(X_val_df[X_train_df.columns], y_val)],
+                          eval_set=[(X_val_df[X_train_df.columns], y_val_df)],
                           early_stopping_rounds=early_stopping_rounds,
                           verbose=verbose_eval)                
             
@@ -2322,7 +2328,7 @@ def train_ensemble_xgboost(X, y, X_val, y_val, X_columns_for_training, num_model
             #                                    cv = 'prefit') # the model has already been trained
             
             # Now fit to the validation data
-            model_cal.fit(X_val_df[X_train_df.columns], y_val)
+            model_cal.fit(X_val_df[X_train_df.columns], y_val_df)
             
             model["xgb_model"] = raw_model
             model["model"] = model_cal

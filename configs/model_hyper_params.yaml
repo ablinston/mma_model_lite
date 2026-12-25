@@ -42,6 +42,15 @@ odds_to_use: betfair_exch_odds
 # Set whether to use bootstrapping and bagging on the training data, or just use the training dataset. If enabled, the model will take the subsample and increase the sample size back to the original dataset through bootstrapping
 xgb_forest_bagging: True
 
+# Set the proportion of the training data each model in the forest is trained on. It's picked by fighter so won't be exact. 1 uses everything and skips the bagging, so early_stop_on_unsampled has to be False
+xgb_forest_subsample: 0.6
+
+# Set the proportion of the model features each model in the forest gets to use. This is on top of the colsample_bytree in xgboost_params.yaml
+xgb_forest_colsample: 1
+
+# Set whether each model in the forest early stops on the fights left out of its own subsample. If False they all use the test data
+early_stop_on_unsampled: False
+
 # These are the odds columns that will be used as base margin for each of the outcomes. They should be in the same order as the outcome labels. 
 # To asign a flat % probability, input a dictionary such as {'flat_prob': 0.01}. 
 # To not use any, input Null.

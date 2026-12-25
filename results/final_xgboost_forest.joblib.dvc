@@ -1,6 +1,6 @@
 outs:
-- md5: 14e7a2d67c14f219c213f6adf1d5bd5a
-  size: 868700
+- md5: 33dfa8d5eb58597abc166eec612b3f02
+  size: 385707
   hash: md5
   path: final_xgboost_forest.joblib
   isexec: true

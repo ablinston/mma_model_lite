@@ -45,3 +45,6 @@ Don't place bets to get filled unless the Betfair odds at 5pm GMT give a positiv
     * **Don't use**: it didn't improve overall fit, didn't really reduce variance when testing randomised odds. Just ensure to do the sensitivity testing for the model to check what possible returns would have been.
 * Early stopping sample in xgboost forest:
     * **Use the test data**: Tried stopping each model on the 40% of training fights left out of its own sample instead, but the OOT logloss was still better when stopping on the test data. It does mean the test logloss is a bit flattering, so go by OOT when judging the forest.
+    * **Option to use the unused training data**: The problem with stopping on the test data is that the most recent fights are held back and never get trained on. So I've gone back to having the option to stop each model on the training fights left out of its own sample. It's `early_stop_on_unsampled` in `model_hyper_params.yaml`, and False goes back to the test data.
+* Early stopping rounds in xgboost forest:
+    * **Use 25**: Reduced from 50 because I suspected it was overfitting. The predictions use all the rounds trained, including the ones after the best round, so 50 was adding a lot of extra trees after the logloss had stopped improving. The difference in logloss was small when testing it though.

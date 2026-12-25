@@ -30,7 +30,7 @@ from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import config, final_model_features, model_hyper_params, xgboost_params
 
 # Set the new model version number
-new_version_number = "5.0.0d5.5"
+new_version_number = "5.0.0d5.9"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
@@ -88,7 +88,7 @@ params = {
     "num_class": no_of_classes,
     "random_state": config["seed_all"] + 38,
     "num_iterations": 5000,
-    "early_stopping_rounds": 50,
+    "early_stopping_rounds": 25,
     "win_loss_only": True,
     "switch_fighters_randomly": False if model_hyper_params["switch_all_fighters_and_stack"] else model_hyper_params["switch_fighters_randomly"], # Set whether each tree should have randomised fighters
     "loss_function" : model_hyper_params["loss_function"],
@@ -103,8 +103,8 @@ params = {
 params.update(xgboost_params)
 
 # Set hyperparameters for the forest
-colsample_bynode = 1
-subsample = 0.6
+colsample_bynode = model_hyper_params["xgb_forest_colsample"]
+subsample = model_hyper_params["xgb_forest_subsample"]
 
 
 ##########################################################################################
@@ -122,7 +122,7 @@ xgboost_single = train_ensemble_xgboost(
     num_boost_round=5000,
     colsample_bynode=1,
     subsample=1, # A subsample of 1 skips the fighter sampling and bootstrapping
-    early_stopping_rounds=50,
+    early_stopping_rounds=25,
     params=params
     )
 
@@ -144,15 +144,16 @@ for sample, X_sample, y_sample in [("Train", X_train, y_train), ("Test", X_test,
 xgboost_rf = train_ensemble_xgboost(
     X_train,
     y_train,
-    X_test, # the out of time sample before the oot, used for early stopping
+    X_test, # the out of time sample before the oot, used for early stopping unless early_stop_on_unsampled is True
     y_test,
     X_columns_for_training=final_model_features,
     num_models=50,
     num_boost_round=5000,
     colsample_bynode=colsample_bynode, # If it's only 1 tree, train the full XGboost model
     subsample=subsample,
-    early_stopping_rounds=30,
-    params=params
+    early_stopping_rounds=25,
+    params=params,
+    early_stop_on_unsampled=model_hyper_params["early_stop_on_unsampled"]
     )
 
 # Try different numbers of trees
@@ -170,6 +171,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
                 mlflow.log_param("num_trees", num_trees_i)
                 mlflow.log_param("Forest col proportion", colsample_bynode)
                 mlflow.log_param("Forest subsample", subsample)
+                mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
                 mlflow.set_tag("Sample", "Train")
                             
                 # Log the metrics of the forest with that many trees in MLflow
@@ -186,6 +188,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
             mlflow.log_param("num_trees", num_trees_i)
             mlflow.log_param("Forest col proportion", colsample_bynode)
             mlflow.log_param("Forest subsample", subsample)
+            mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
             mlflow.set_tag("Sample", "Test")
                         
             # Log the metrics of the forest with that many trees in MLflow
@@ -196,7 +199,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
 
 
 # Set the final number of models
-final_forest_size = 7
+final_forest_size = 6
 
 
 # Save the model
