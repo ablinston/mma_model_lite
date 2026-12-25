@@ -11,18 +11,19 @@ import fastparquet as fp
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.metrics import log_loss
 from yaml import dump
 
 from mma_functions.cleaning import standard_data_filter
 from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.features import switch_fighter1_fighter2
-from mma_functions.modelling import log_metrics_xgboost_ensemble_mlflow
+from mma_functions.modelling import log_metrics_xgboost_ensemble_mlflow, predict_xgboost_ensemble
 from mma_functions.pipelines import train_ensemble_xgboost
 from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import bet_config, config, model_hyper_params
 
 # Set the version number for the model this run will save
-new_version_number = "5.2.-0.5"
+new_version_number = "d5.9.1"
 
 # Load the model to be refreshed
 # rf_xgb_model = mlflow.pyfunc.load_model('models:/xgb_forest_model/2')
@@ -195,3 +196,37 @@ with mlflow.start_run():
 
     # Log the predictions just from the odds for info
     log_metrics_odds_mlflow(X_oot, y_oot)
+
+
+# Score the model being refreshed on the same fights, to compare against the new one with the same number of trees. Only fair
+# if its own training data stopped before the test start date in the config
+for sample, X_sample, y_sample in [("Test", X_test, y_test), ("OOT", X_oot, y_oot)]:
+    with mlflow.start_run():
+
+        # Log the initial metrics
+        mlflow.log_params(rf_xgb_model[0]["params"])
+        mlflow.log_param("num_trees", num_models)
+        mlflow.log_param("Incumbent model", bet_config["model_to_use"])
+        mlflow.set_tag("Sample", sample + " incumbent")
+
+        # Log the metrics of the incumbent forest in MLflow
+        log_metrics_xgboost_ensemble_mlflow(rf_xgb_model, X_sample, y_sample, params)
+
+        # Log the predictions just from the odds for info
+        log_metrics_odds_mlflow(X_sample, y_sample)
+
+
+# Compare the two on the test data and say which is best
+new_predictions, temp = predict_xgboost_ensemble(xgboost_rf[0:final_forest_size], X_test, y_test, params)
+incumbent_predictions, temp = predict_xgboost_ensemble(rf_xgb_model, X_test, y_test, params)
+
+new_logloss = log_loss(y_test, new_predictions, labels=[0, 1, 2])
+incumbent_logloss = log_loss(y_test, incumbent_predictions, labels=[0, 1, 2])
+
+print(f"New model v{new_version_number} test logloss: {new_logloss:.4f}")
+print(f"Incumbent {bet_config['model_to_use']} test logloss: {incumbent_logloss:.4f}")
+
+if new_logloss < incumbent_logloss:
+    print(f"The new model is best by {incumbent_logloss - new_logloss:.4f}")
+else:
+    print(f"The incumbent is best by {new_logloss - incumbent_logloss:.4f}")
