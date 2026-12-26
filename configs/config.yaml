@@ -181,8 +181,8 @@ methods:
 
 # Set the cut off dates for the training data
 min_training_date: '2012-02-01'
-test_start_date: '2026-01-01'
-oot_start_date: '2026-12-01'
+test_start_date: '2025-01-01'
+oot_start_date: '2025-12-01'
 
 # Set the number of cross validation folds and how many years each one tests on. The test periods
 # butt up against each other and the last one ends where the test sample starts, so these two
