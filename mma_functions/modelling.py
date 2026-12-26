@@ -7,7 +7,7 @@ import mlflow
 import numpy as np
 import pandas as pd
 import pdb
-from scipy.stats import hmean
+from scipy.stats import hmean, sem
 from sklearn.metrics import accuracy_score, auc, log_loss, roc_auc_score
 from sklearn.model_selection import KFold
 from sklearn.preprocessing import label_binarize
@@ -205,6 +205,26 @@ def cv_light_gbm_mlflow(
  
     # Return whatever metric we wish to optimise for the LightGBM
     return {"loss": 1 - np.mean(avg_aucs), "params": params, "status": STATUS_OK} 
+
+def log_loss_standard_error(y_true, y_pred_prob):
+    """
+    Calculates the standard error of the log loss, from how much the loss varies from fight to fight.
+
+    Parameters:
+    - y_true (array): True fight outcome (0 = Fighter 2 win, 1 = Draw, 2 = Fighter 1 win)
+    - y_pred_prob (array): Probabilities for each class of the outcome
+
+    Returns:
+    - The standard error of the mean log loss
+    """
+    y_true = np.array(y_true, dtype=int)
+    y_pred_prob = np.array(y_pred_prob, dtype=float)
+
+    # Clip like log_loss does, otherwise a draw with no probability gives an infinite loss
+    eps = np.finfo(float).eps
+    actual_probs = np.clip(y_pred_prob[np.arange(len(y_true)), y_true], eps, 1 - eps)
+
+    return sem(-np.log(actual_probs))
 
 def ev_loss_function(y_pred, y_true, odds_fighter_1, odds_fighter_2, return_loss=False, for_feval=False, input_probs=False):
     """
@@ -1303,4 +1323,5 @@ def log_metrics_xgboost_ensemble_mlflow(models, X_test_df, y_test_df, model_hype
     mlflow.log_metric("Avg WL only AUC", np.mean([wl_auc, lw_auc]))
     mlflow.log_metric("Hmean WL only Accuracy", hmean([lw_accuracy, wl_accuracy]))
     mlflow.log_metric("Logloss", log_loss_result)
+    mlflow.log_metric("Logloss Standard Error", log_loss_standard_error(y_test_df, y_pred_prob))
     mlflow.log_metric("EV MSE", ev_mse)

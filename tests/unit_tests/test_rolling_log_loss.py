@@ -140,7 +140,7 @@ def test_rolling_log_loss_empty_result_keeps_columns():
     rolling = rolling_log_loss(actuals, probabilities, target, months=8, min_sample_size=10)
 
     assert len(rolling) == 0
-    assert rolling.columns.tolist() == ["date", "Logloss", "X Odds Logloss", "Sample Size", "OTH Fights"]
+    assert rolling.columns.tolist() == ["date", "Logloss", "X Odds Logloss", "Logloss Standard Error", "X Odds Logloss Standard Error", "Sample Size", "OTH Fights"]
 
 # Check the draw and no contest count, since those are what make the metric jump about
 
