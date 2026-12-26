@@ -27,16 +27,16 @@ from mma_functions.features import switch_fighter1_fighter2
 from mma_functions.modelling import log_metrics_xgboost_ensemble_mlflow
 from mma_functions.pipelines import train_ensemble_xgboost
 from mma_functions.tracking import log_metrics_odds_mlflow
-from mma_functions.config import config, final_model_features, model_hyper_params
+from mma_functions.config import config, final_model_features, model_hyper_params, xgboost_params
 
 # Set the new model version number
-new_version_number = "4.0.31"
+new_version_number = "5.0.0d5.9"
 
 # Read in the data for training
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 ##########################################################################################
 ### Feature selection using config ###
@@ -76,12 +76,8 @@ mlflow.set_experiment("gt2_fights_xgboost_forest_v" + new_version_number)
 
 params = {
     # 'nthread': 3, # Only applies to CPU cores
-    "learning_rate": 0.0143, # Learning rate
-    "min_child_weight": 17,                 # The min observations that should be left in a leaf node
     "split_dec_or_other": True, # whether to exclude them
     "subsample": 0.85,
-    "colsample_bytree": 0.16,
-    "max_depth": 6,
     "max_bin": 500, # used in the hist method to speed up, this says how many bins the vars should be split into
     "objective": "multi:softprob", # Multi classification objective
     "eval_metric": "mlogloss",       # Evaluation metric
@@ -92,10 +88,7 @@ params = {
     "num_class": no_of_classes,
     "random_state": config["seed_all"] + 38,
     "num_iterations": 5000,
-    "early_stopping_rounds": 30,
-    # 'reg_alpha': 0.3, # Lasso regularisation
-    # 'reg_lambda': 0.496, # ridge regularisation
-    "gamma": 1.306,
+    "early_stopping_rounds": 25,
     "win_loss_only": True,
     "switch_fighters_randomly": False if model_hyper_params["switch_all_fighters_and_stack"] else model_hyper_params["switch_fighters_randomly"], # Set whether each tree should have randomised fighters
     "loss_function" : model_hyper_params["loss_function"],
@@ -106,26 +99,61 @@ params = {
     "calibrate_models": model_hyper_params["calibrate_models"]
 }
 
+# The tuned parameters come from the run picked in script 12
+params.update(xgboost_params)
+
 # Set hyperparameters for the forest
-colsample_bynode = 1
-subsample = 0.6
+colsample_bynode = model_hyper_params["xgb_forest_colsample"]
+subsample = model_hyper_params["xgb_forest_subsample"]
 
 
 ##########################################################################################
 ### Model training
 ##########################################################################################
 
+# Fit a single model on the whole training sample with no bagging, to compare the forest against
+xgboost_single = train_ensemble_xgboost(
+    X_train,
+    y_train,
+    X_test,
+    y_test,
+    X_columns_for_training=final_model_features,
+    num_models=1,
+    num_boost_round=5000,
+    colsample_bynode=1,
+    subsample=1, # A subsample of 1 skips the fighter sampling and bootstrapping
+    early_stopping_rounds=25,
+    params=params
+    )
+
+for sample, X_sample, y_sample in [("Train", X_train, y_train), ("Test", X_test, y_test)]:
+    with mlflow.start_run():
+
+        mlflow.log_params(params)
+        mlflow.log_param("num_trees", 1)
+        mlflow.log_param("Forest col proportion", 1)
+        mlflow.log_param("Forest subsample", 1)
+        mlflow.set_tag("Sample", sample + " no forest")
+
+        log_metrics_xgboost_ensemble_mlflow(xgboost_single, X_sample, y_sample, model_hyper_params)
+
+        log_metrics_odds_mlflow(X_sample, y_sample)
+
+
 # Train the models
 xgboost_rf = train_ensemble_xgboost(
     X_train,
     y_train,
+    X_test, # the out of time sample before the oot, used for early stopping unless early_stop_on_unsampled is True
+    y_test,
     X_columns_for_training=final_model_features,
     num_models=50,
     num_boost_round=5000,
     colsample_bynode=colsample_bynode, # If it's only 1 tree, train the full XGboost model
     subsample=subsample,
-    early_stopping_rounds=30,
-    params=params
+    early_stopping_rounds=25,
+    params=params,
+    early_stop_on_unsampled=model_hyper_params["early_stop_on_unsampled"]
     )
 
 # Try different numbers of trees
@@ -143,6 +171,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
                 mlflow.log_param("num_trees", num_trees_i)
                 mlflow.log_param("Forest col proportion", colsample_bynode)
                 mlflow.log_param("Forest subsample", subsample)
+                mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
                 mlflow.set_tag("Sample", "Train")
                             
                 # Log the metrics of the forest with that many trees in MLflow
@@ -159,6 +188,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
             mlflow.log_param("num_trees", num_trees_i)
             mlflow.log_param("Forest col proportion", colsample_bynode)
             mlflow.log_param("Forest subsample", subsample)
+            mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
             mlflow.set_tag("Sample", "Test")
                         
             # Log the metrics of the forest with that many trees in MLflow
@@ -169,7 +199,7 @@ for num_trees_i in list(range(1, 7, 1)) + list(range(7, 21, 2)) + list(range(25,
 
 
 # Set the final number of models
-final_forest_size = 11
+final_forest_size = 6
 
 
 # Save the model

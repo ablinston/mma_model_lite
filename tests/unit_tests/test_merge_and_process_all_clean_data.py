@@ -2,7 +2,7 @@
 from ablinston_ml.validation import equals_to_dp
 
 from mma_functions.pipelines import merge_and_process_all_clean_data
-from mma_functions.config import config, data_processing_config, elo_config, model_hyper_params, odds_scrape_config, test_fighters
+from mma_functions.config import config, data_processing_config, elo_config, model_hyper_params, odds_scrape_config
 
 # This is a test on data that is before the event, and after the event, and tests that it is identical
 
@@ -15,7 +15,6 @@ def test_update_odds_on_merged_data():
             data_processing_config,
             odds_scrape_config,
             model_hyper_params,
-            test_fighter_list=test_fighters,
             skip_save_data=True # whether to skip the save data and just return merged data
             )
 
@@ -44,7 +43,6 @@ def test_update_odds_on_merged_data():
             data_processing_config,
             odds_scrape_config,
             model_hyper_params,
-            test_fighter_list=test_fighters,
             skip_save_data=True # whether to skip the save data and just return merged data
             )
     

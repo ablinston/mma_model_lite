@@ -639,6 +639,10 @@ def update_odds_on_merged_data(
     merged_data["fighter1_backtesting_odds"] = merged_data["fighter1_" + model_hyper_params["odds_to_use"]].copy()
     merged_data["fighter2_backtesting_odds"] = merged_data["fighter2_" + model_hyper_params["odds_to_use"]].copy()
     
+    # Refresh the base margin odds too, otherwise they stay as they were when the final data was processed
+    merged_data["notformodel_wl_base_margin"] = merged_data["fighter1_" + data_processing_config["odds_suffix_for_base_margin"]].copy()
+    merged_data["notformodel_lw_base_margin"] = merged_data["fighter2_" + data_processing_config["odds_suffix_for_base_margin"]].copy()
+    
     # Recalculate differentials
     merged_data = features.add_fighter_differentials(merged_data)
     

@@ -21,7 +21,7 @@ from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.modelling import predict_xgboost_ensemble
 from mma_functions.odds import add_noise_to_odds
 from mma_functions.pipelines import btest_model_and_log_mlflow
-from mma_functions.config import config, model_hyper_params
+from mma_functions.config import bet_config, config, model_hyper_params
 
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
 
@@ -40,7 +40,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -87,7 +87,7 @@ backtesting_data["favourite"] = np.where(
 mlflow.set_experiment("rand_odds_testing_v3.0.10")
 
 # Set this model's description for MLflow
-model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features " + str(config["test_proportion"]) + " test size"
+model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features, test from " + config["test_start_date"]
 
 ##########################################################################################
 ### Calculating metrics ###
@@ -126,6 +126,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model predictions
         prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_train, y_train, model_hyper_params)
@@ -150,6 +151,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model predictions
         prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_test, y_test, model_hyper_params)
@@ -172,6 +174,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model input data
         X_oot, temp1, y_oot, temp2, temp3, temp4, temp5 = prep_data_for_model_training(

@@ -567,7 +567,9 @@ def objective_cv_randomforest_mlflow(
 
 def objective_cv_xgboost(
         params):
-
+    
+    # import here to avoid unnecessary install for other modelling functions
+    from hyperopt import STATUS_FAIL, STATUS_OK
     # pdb.set_trace()
     
     try:
@@ -594,17 +596,17 @@ def objective_cv_xgboost(
             X_train_trim = X_train.copy()
             
         ## Precompute DMatrix objects using ThreadPoolExecutor
-        # If the training data is to have split decs and other results excluded, then use the custom function to do that
-        # if params['exclude_split_other_from_train'] == False:
+        # Each fold has its own flag from flag_cv_folds. Anything marked excluded sits outside both
+        # that fold's training window and its test period, so it goes into neither dmatrix
         with ThreadPoolExecutor(max_workers=config["num_threads"]) as executor:
             futures = {executor.submit(create_dmatrix, 
                                        X_train, 
                                        y_train, 
-                                       X_train[X_train["notformodel_fold_id"] != fold_id].index, 
-                                       X_train[X_train["notformodel_fold_id"] == fold_id].index,
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "train"].index, 
+                                       X_train[X_train[f"notformodel_fold_{fold}_flag"] == "test"].index,
                                        params["base_margin_cols"],
                                        params["win_loss_only"], 
-                                       params["exclude_split_other_from_train"]): fold_id for fold_id in range(0, 5)}
+                                       params["exclude_split_other_from_train"]): fold for fold in range(1, params["n_folds"] + 1)}
             dmatrix_data = [future.result() for future in as_completed(futures)]   
         # else:
         #     with ThreadPoolExecutor(max_workers = config['num_threads']) as executor:
@@ -619,8 +621,11 @@ def objective_cv_xgboost(
         # Print out progress
         print("Training CV models...")
     
-        # Loop through precomputed DMatrix objects for each fold
-        for train_dmatrix, test_dmatrix, train_fighter1_odds, train_fighter2_odds, test_fighter1_odds, test_fighter2_odds in dmatrix_data:
+        # One fold's worth of work. Pulled out of the loop so the folds can be trained at the same
+        # time rather than one after another
+        def train_and_score_fold(matrices):
+
+            train_dmatrix, test_dmatrix, train_fighter1_odds, train_fighter2_odds, test_fighter1_odds, test_fighter2_odds = matrices
             # pdb.set_trace()
             
             # Train the model
@@ -706,8 +711,15 @@ def objective_cv_xgboost(
             # Clean up memory
             del model, train_dmatrix, test_dmatrix, y_pred_prob, wl_auc, lw_auc, wl_accuracy, lw_accuracy, ev_mse_fold
             gc.collect()
-             
-            
+
+        # xgb.train releases the GIL, so threads give real parallelism here. Note every fold asks
+        # for nthread threads of its own, so nthread times n_folds is what actually gets demanded
+        # of the cpu. The metric lists come back out of fold order, which doesn't matter because
+        # everything below takes a mean of them
+        with ThreadPoolExecutor(max_workers=params["n_folds"]) as executor:
+            list(executor.map(train_and_score_fold, dmatrix_data))
+
+           
             
         # Save the metrics
         metrics = {
@@ -726,7 +738,7 @@ def objective_cv_xgboost(
         
     except Exception as e:
         print(f"Skipping trial due to error: {e}")
-        return {"loss": float("inf"), "status": hyperopt.STATUS_FAIL}
+        return {"loss": float("inf"), "status": STATUS_FAIL}
         
         
 
@@ -734,6 +746,10 @@ def objective_cv_xgboost(
 
 def objective_cv_xgboost_mlflow(
         params):
+
+    # Imported here rather than at the top. hyperopt is not in requirements.txt, and pipelines.py
+    # imports this module for the main pipeline, which has no need of it
+    from hyperopt import STATUS_FAIL, STATUS_OK
 
     # pdb.set_trace()
 
@@ -862,6 +878,12 @@ def objective_cv_xgboost_mlflow(
 
 def objective_xgboost_features_mlflow(
         params):
+    
+    # Imported here rather than at the top. hyperopt is not in requirements.txt, and pipelines.py
+    # imports this module for the main pipeline, which has no need of it
+    from hyperopt import fmin, rand, STATUS_OK, Trials
+    from hyperopt.atpe import suggest as atpe_suggest
+    from hyperopt.early_stop import no_progress_loss
 
     # pdb.set_trace()
     
@@ -913,14 +935,20 @@ def objective_xgboost_features_mlflow(
             column_names = X_train_master.columns[0:params["num_of_features"]].to_list()
             
             # Ensure that both fighter1 and fighter2 versions of columns are in there
-            column_names = column_names + pd.Series(column_names).replace("fighter2", "fighterX").replace("fighter1", "fighter2").replace("fighterX", "fighter1").tolist()
+            column_names = column_names + dataset.list_swap_fighter1_fighter2(column_names)
             
             # Add on any columns needed for functions
             column_names = column_names + [col for col in X_train_master.columns if "notformodel" in col]
             
-            # Create the train dataset based on the number of features
+            # A few features have no fighter2 twin in the data at all, so the swapped name won't
+            # always be a real column
+            column_names = [col for col in column_names if col in X_train_master.columns]
+
+            # Create the train dataset based on the number of features. dict.fromkeys rather than
+            # set so the SHAP importance order survives, which is what lets trim_column_list keep
+            # the most important version of each duplicated feature rather than an arbitrary one
             global X_train
-            X_train = X_train_master.copy()[list(set(column_names))]
+            X_train = X_train_master.copy()[list(dict.fromkeys(column_names))]
             
             # Add on odds columns only for the loss function
             X_train["fighter1_odds_for_loss"] = X_train_master["fighter1_backtesting_odds"]
@@ -934,6 +962,7 @@ def objective_xgboost_features_mlflow(
             # Log parameters in MLflow
             mlflow.log_param("num_of_features", params["num_of_features"])
             mlflow.log_param("max_evals", params["max_evals"])
+            mlflow.log_param("random_evals", params["random_evals"])
             
             # Set up the trials object for this inner hyperopt
             trials_inner = Trials()
@@ -944,13 +973,14 @@ def objective_xgboost_features_mlflow(
             
             while error_count < 5:
                 try:
-                    # First do some random ones to get a baseline
+                    # First do some random ones to get a baseline. ATPE does its own startup so
+                    # this only has to be enough to stop it starting from nothing
                     best = fmin(fn=objective_cv_xgboost,
                                 space=params_inner,
                                 algo=rand.suggest, # tpe is the most commonly used algorithm in hyperopt by atpe_suggest is more thorough. Might take 500-1000 iterations
-                                max_evals=100,
+                                max_evals=params["random_evals"],
                                 trials=trials_inner,
-                                early_stop_fn=no_progress_loss(101))
+                                early_stop_fn=no_progress_loss(params["random_evals"] + 1))
                     break # exit loop if successful
                 except:
                     print("Error encountered")
@@ -1021,8 +1051,8 @@ def predict_xgboost_ensemble(models, X_test_df, y_test_df=None, model_hyper_para
         # Clean the test features
         X_test_df = cleaning.clean_inf_and_large(X_test_df).copy()
         
-        # Get base margin
-        base_margin_test = get_base_margin(X_test_df, model_hyper_params["base_margin_cols"])
+        # Get base margin from the settings the model was trained with. Models from before it was saved didn't use one
+        base_margin_test = get_base_margin(X_test_df, model.get("params", {}).get("base_margin_cols"))
         
         # Check if this is a calibration model
        

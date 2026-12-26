@@ -15,6 +15,9 @@ switch_fighters_randomly: False
 # Set whether we include differential features only in the model features
 differential_features_only: False
 
+# Set the minimum number of past fights both fighters need to be in the training data. This doesn't touch the test and OOT samples. They need 3 in the training scripts, and in backtesting and monitoring they go by only_bet_when_fights_over in the bet config. The CV test folds need 3 as well, but going above 3 here takes fights out of those too, so CV scores won't compare with a run on 3
+min_train_fights: 3
+
 # Set which loss function to use. mlogloss is the most common, but ev_loss_function is the custom one I made
 loss_function: logloss
 
@@ -33,17 +36,27 @@ open_odds_only: False
 # Set whether to use the mean_closing_odds or best_closing_odds in the backtesting i.e. to derive _backtesting_odds features.
 odds_to_use: betfair_exch_odds
 
-# Set whether to trim model features to try to remove duplicated similar but slightly different features. Just keep the highest importance version
-# trim_model_features: False # Is a hyperparameter now
+# Set whether to trim model features to try to remove duplicated similar but slightly different features, e.g. the bayes and ratio versions of the same stat. Just keep the highest importance version
+# Script 12 uses it in the optimisation and again when it saves the final feature set. If it ever goes back to being an hp.choice, the save needs the value off the best trial instead
+trim_model_features: True
 
 # Set whether to use bootstrapping and bagging on the training data, or just use the training dataset. If enabled, the model will take the subsample and increase the sample size back to the original dataset through bootstrapping
 xgb_forest_bagging: True
+
+# Set the proportion of the training data each model in the forest is trained on. It's picked by fighter so won't be exact. 1 uses everything and skips the bagging, so early_stop_on_unsampled has to be False
+xgb_forest_subsample: 0.6
+
+# Set the proportion of the model features each model in the forest gets to use. This is on top of the colsample_bytree in xgboost_params.yaml
+xgb_forest_colsample: 1
+
+# Set whether each model in the forest early stops on the fights left out of its own subsample. If False they all use the test data
+early_stop_on_unsampled: False
 
 # These are the odds columns that will be used as base margin for each of the outcomes. They should be in the same order as the outcome labels. 
 # To asign a flat % probability, input a dictionary such as {'flat_prob': 0.01}. 
 # To not use any, input Null.
 # e.g.s Null or ['notformodel_lw_base_margin', {'flat_prob': 0.0183}, 'notformodel_wl_base_margin'] 
-base_margin_cols: Null # ['notformodel_lw_base_margin', {'flat_prob': 0.05}, 'notformodel_wl_base_margin'] 
+base_margin_cols: ['notformodel_lw_base_margin', {'flat_prob': 0.0001}, 'notformodel_wl_base_margin'] 
 
 # Set whether each individual XGBoost model in the forest should have Platt calibration applied based on the validation sample (not the test or OOT sample)
 calibrate_models: False

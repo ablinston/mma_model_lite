@@ -1,5 +1,9 @@
 # This script fits XGBoost models to the final data
 
+# WARNING: only use this with xgb_forest_colsample set to 1 in model_hyper_params.yaml, and only to refresh a forest that was
+# trained with it at 1. The feature list comes from the first model in the forest, so if each model had its own random set of
+# features, the rest of them would be lost in the refresh
+
 import mlflow
 
 # Read in global objects and packages
@@ -7,18 +11,19 @@ import fastparquet as fp
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.metrics import log_loss
 from yaml import dump
 
 from mma_functions.cleaning import standard_data_filter
 from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.features import switch_fighter1_fighter2
-from mma_functions.modelling import log_metrics_xgboost_ensemble_mlflow
+from mma_functions.modelling import log_metrics_xgboost_ensemble_mlflow, predict_xgboost_ensemble
 from mma_functions.pipelines import train_ensemble_xgboost
 from mma_functions.tracking import log_metrics_odds_mlflow
 from mma_functions.config import bet_config, config, model_hyper_params
 
 # Set the version number for the model this run will save
-new_version_number = "4.4.0"
+new_version_number = "d5.9.2"
 
 # Load the model to be refreshed
 # rf_xgb_model = mlflow.pyfunc.load_model('models:/xgb_forest_model/2')
@@ -38,7 +43,7 @@ trees_either_side = 5
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 ##########################################################################################
 ### Feature selection using config ###
@@ -91,8 +96,8 @@ X_train, X_test, y_train, y_test, y_test_bin, temp, oot = prep_data_for_model_tr
 
 
 # Set hyperparameters for the forest
-colsample_bynode = 1
-subsample = 0.6
+colsample_bynode = model_hyper_params["xgb_forest_colsample"]
+subsample = model_hyper_params["xgb_forest_subsample"]
 
 
 ##########################################################################################
@@ -103,18 +108,38 @@ subsample = 0.6
 xgboost_rf = train_ensemble_xgboost(
     X_train,
     y_train,
+    X_test, # the out of time sample before the oot, used for early stopping unless early_stop_on_unsampled is True
+    y_test,
     X_columns_for_training=all_features,
     num_models=num_models + trees_either_side,
     num_boost_round=params["num_iterations"],
     colsample_bynode=colsample_bynode, # If it's only 1 tree, train the full XGboost model
     subsample=subsample,
     early_stopping_rounds=params["early_stopping_rounds"],
-    params=params
+    params=params,
+    early_stop_on_unsampled=model_hyper_params["early_stop_on_unsampled"]
     )
 
-# Try each number of trees either side of the size being refreshed
 mlflow.set_experiment("xgb_model_v" + new_version_number + "_refresh_trees")
 
+# Only log the training data for a single tree, it's slow and doesn't help pick the forest size
+with mlflow.start_run():
+    
+    # Log the initial metrics
+    mlflow.log_params(params)
+    mlflow.log_param("num_trees", 1)
+    mlflow.log_param("Forest col proportion", colsample_bynode)
+    mlflow.log_param("Forest subsample", subsample)
+    mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
+    mlflow.set_tag("Sample", "Train")
+                
+    # Log the metrics of the single tree in MLflow
+    log_metrics_xgboost_ensemble_mlflow(xgboost_rf[0:1], X_train, y_train, params)
+    
+    # Log the predictions just from the odds for info
+    log_metrics_odds_mlflow(X_train, y_train)
+
+# Try each number of trees either side of the size being refreshed
 # for num_trees in [1]:
 for num_trees_i in range(max(1, num_models - trees_either_side), len(xgboost_rf) + 1):
 
@@ -126,22 +151,7 @@ for num_trees_i in range(max(1, num_models - trees_either_side), len(xgboost_rf)
         mlflow.log_param("num_trees", num_trees_i)
         mlflow.log_param("Forest col proportion", colsample_bynode)
         mlflow.log_param("Forest subsample", subsample)
-        mlflow.set_tag("Sample", "Train")
-                    
-        # Log the metrics of the forest with that many trees in MLflow
-        log_metrics_xgboost_ensemble_mlflow(xgboost_rf[0:(num_trees_i)], X_train, y_train, params)
-        
-        # Log the predictions just from the odds for info
-        log_metrics_odds_mlflow(X_train, y_train)
-        
-    # Start a new model run in MLflow
-    with mlflow.start_run():
-        
-        # Log the initial metrics
-        mlflow.log_params(params)
-        mlflow.log_param("num_trees", num_trees_i)
-        mlflow.log_param("Forest col proportion", colsample_bynode)
-        mlflow.log_param("Forest subsample", subsample)
+        mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
         mlflow.set_tag("Sample", "Test")
                     
         # Log the metrics of the forest with that many trees in MLflow
@@ -178,6 +188,7 @@ with mlflow.start_run():
     mlflow.log_param("num_trees", final_forest_size)
     mlflow.log_param("Forest col proportion", colsample_bynode)
     mlflow.log_param("Forest subsample", subsample)
+    mlflow.log_param("Forest early stop on unsampled", model_hyper_params["early_stop_on_unsampled"])
     mlflow.set_tag("Sample", "OOT")
 
     # Log the metrics of the final forest in MLflow
@@ -185,3 +196,37 @@ with mlflow.start_run():
 
     # Log the predictions just from the odds for info
     log_metrics_odds_mlflow(X_oot, y_oot)
+
+
+# Score the model being refreshed on the same fights, to compare against the new one with the same number of trees. Only fair
+# if its own training data stopped before the test start date in the config
+for sample, X_sample, y_sample in [("Test", X_test, y_test), ("OOT", X_oot, y_oot)]:
+    with mlflow.start_run():
+
+        # Log the initial metrics
+        mlflow.log_params(rf_xgb_model[0]["params"])
+        mlflow.log_param("num_trees", num_models)
+        mlflow.log_param("Incumbent model", bet_config["model_to_use"])
+        mlflow.set_tag("Sample", sample + " incumbent")
+
+        # Log the metrics of the incumbent forest in MLflow
+        log_metrics_xgboost_ensemble_mlflow(rf_xgb_model, X_sample, y_sample, params)
+
+        # Log the predictions just from the odds for info
+        log_metrics_odds_mlflow(X_sample, y_sample)
+
+
+# Compare the two on the test data and say which is best
+new_predictions, temp = predict_xgboost_ensemble(xgboost_rf[0:final_forest_size], X_test, y_test, params)
+incumbent_predictions, temp = predict_xgboost_ensemble(rf_xgb_model, X_test, y_test, params)
+
+new_logloss = log_loss(y_test, new_predictions, labels=[0, 1, 2])
+incumbent_logloss = log_loss(y_test, incumbent_predictions, labels=[0, 1, 2])
+
+print(f"New model v{new_version_number} test logloss: {new_logloss:.4f}")
+print(f"Incumbent {bet_config['model_to_use']} test logloss: {incumbent_logloss:.4f}")
+
+if new_logloss < incumbent_logloss:
+    print(f"The new model is best by {incumbent_logloss - new_logloss:.4f}")
+else:
+    print(f"The incumbent is best by {new_logloss - incumbent_logloss:.4f}")

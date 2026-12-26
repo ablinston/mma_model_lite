@@ -37,7 +37,7 @@ data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() 
 ##########################################################################################
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 # Set target
 target = "outcome"
@@ -61,9 +61,6 @@ X_train_master = standard_feature_removal(X_train_master, differentials_only=mod
 # Check data types
 data.dtypes.value_counts()
 
-# Set number of classes for training
-no_of_classes = len(set(y_train))
-
 
 # Set up experiment training
 mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
@@ -82,7 +79,6 @@ mlflow.set_experiment("all_fights")
 params = {
     "nthread": 3, # Only applies to CPU cores
     "booster": "gbtree",
-    "num_boost_round": 1, # to tell the package to train only 1 random forest
     "colsample_bynode": np.sqrt(len(data.columns)) / len(data.columns), # fraction of columns to select for each tree
     "num_parallel_tree": 1500, # the size of the forest. For 16k features, and choosing sqrt, 2500 gives 99.998% chance all features selected at least once
     "learning_rate": 1, # Learning rate
@@ -137,10 +133,10 @@ for i in range(0, runs_required):
             # Pass the odds to the loss function
             custom_loss = create_custom_loss(X_train["fighter1_backtesting_odds"].values, X_train["fighter2_backtesting_odds"].values)
             # Train the model
-            rf_model = xgb.train(params, train, obj=custom_loss)
+            rf_model = xgb.train(params, train, num_boost_round=1, obj=custom_loss)
             
         else:
-            rf_model = xgb.train(params, train)
+            rf_model = xgb.train(params, train, num_boost_round=1) # to tell the package to train only 1 random forest
             
         # Get feature importance scores
         importance = rf_model.get_score(importance_type="total_gain")
@@ -221,10 +217,10 @@ if runs_required > 1:
             # Pass the odds to the loss function
             custom_loss = create_custom_loss(X_train["fighter1_backtesting_odds"].values, X_train["fighter2_backtesting_odds"].values)
             # Train the model
-            rf_model = xgb.train(params, train, obj=custom_loss)
+            rf_model = xgb.train(params, train, num_boost_round=1, obj=custom_loss)
             
         else:
-            rf_model = xgb.train(params, train)
+            rf_model = xgb.train(params, train, num_boost_round=1)
     
         # Save the model in case we want to use it later
         rf_model.save_model("results/7.5_random_forest_model.xgb")

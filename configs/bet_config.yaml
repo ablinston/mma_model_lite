@@ -1,9 +1,13 @@
 # Set which version of the model to use for predicting upcoming fights
-model_to_use: './models/xgb_forest_v4.4.0.joblib'
+model_to_use: './models/xgb_forest_v5.0.0.joblib'
 
 # Set the minimum values to trigger a bet when predicting upcoming events. Works as strictly greater than
 min_prob_to_bet: 0.25
 min_ev_to_bet: 0.1
+
+# Only predict and bet on a fight when both fighters have more past fights than this, so 4 means 5 or more each.
+# The backtesting and monitoring scripts use it too. The final model is chosen on more than 2
+only_bet_when_fights_over: 3
 
 # Only place a bet when the model picks the same winner as the market does. False lets a value bet
 # go on an underdog the model rates below its opponent, which is what happens at a low min_prob_to_bet

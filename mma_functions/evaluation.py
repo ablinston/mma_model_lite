@@ -333,6 +333,77 @@ def log_loss_by_group_and_period(actuals_data, prediction_probabilities, target,
 
     return period_metrics
 
+# This function compares the log loss of the model and the odds by how well the odds did
+
+def log_loss_by_odds_quartile(actuals_data, prediction_probabilities, target, classes=np.array([0, 1, 2])):
+
+    """
+    Calculates the log loss of the model and of the odds within quartiles of the fights, split two ways.
+    Quartile 1 is where the odds did best, or were most confident, and quartile 4 the opposite.
+
+    "Odds logloss" splits on how well the odds called each fight. That is only known after the result, so
+    quartile 1 is favourites winning and quartile 4 is upsets. A model that is just less confident than
+    the odds will tend to win quartile 4 and lose quartile 1, and the reverse if it is more confident, so
+    this shows where the model differs from the odds and not whether it has an edge.
+
+    "Favourite probability" splits on how strong a favourite the odds had, which is known before the
+    fight, so beating the odds in one of these quartiles does mean something.
+
+    Args:
+        actuals_data (data frame): the data the predictions are for, with the backtesting odds columns
+        prediction_probabilities (array): the probabilities for each class of the outcome
+        target (series): the outcome as classes, from clean_target_column
+
+    Returns:
+        A data frame of one row per split and quartile with the model and odds log loss and the sample size
+    """
+
+    # Same positional alignment as the rolling version, so check it before calculating anything
+    stop_if_not(len(prediction_probabilities) == len(actuals_data) and len(target) == len(actuals_data),
+                "Predictions and target match the actuals row count in log_loss_by_odds_quartile")
+
+    # Get the probabilities implied by the odds to compare against
+    odds_probabilities = odds.odds_to_probabilities(actuals_data["fighter1_backtesting_odds"], actuals_data["fighter2_backtesting_odds"]).to_numpy()
+
+    target = np.array(target)
+
+    # The log loss of a fight only depends on the probability given to what happened, so ranking on
+    # that probability is the same as ranking on the log loss
+    splits = {
+        "Odds logloss": odds_probabilities[np.arange(len(target)), target],
+        "Favourite probability": odds_probabilities.max(axis=1)
+        }
+
+    # Say which end is which, so the table can be read without looking it up
+    quartile_labels = {
+        "Odds logloss": ["1 (odds best)", "2", "3", "4 (odds worst)"],
+        "Favourite probability": ["1 (strongest favourite)", "2", "3", "4 (closest odds)"]
+        }
+
+    quartile_rows = []
+
+    for split, split_values in splits.items():
+
+        # Negative so that the highest probabilities land in quartile 1
+        quartiles = pd.qcut(-split_values, 4, labels=quartile_labels[split])
+
+        for quartile in quartile_labels[split]:
+
+            row_filter = quartiles == quartile
+
+            quartile_rows.append({
+                "Split": split,
+                "Quartile": quartile,
+                "Logloss": log_loss(target[row_filter], prediction_probabilities[row_filter], labels=classes),
+                "X Odds Logloss": log_loss(target[row_filter], odds_probabilities[row_filter], labels=classes),
+                "Sample Size": int(row_filter.sum())
+                })
+
+    quartile_metrics = pd.DataFrame(quartile_rows)
+    quartile_metrics["Diff Logloss"] = quartile_metrics["Logloss"] - quartile_metrics["X Odds Logloss"]
+
+    return quartile_metrics
+
 # Converts the metrics saved in dictionaries into a pandas dataframe
 
 def metric_table_from_metrics_dictionary(data_dict, col):

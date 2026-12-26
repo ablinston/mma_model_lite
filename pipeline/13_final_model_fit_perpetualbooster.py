@@ -23,7 +23,7 @@ pb_budget = 0.2
 data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 ##########################################################################################
 ### Feature selection using config ###

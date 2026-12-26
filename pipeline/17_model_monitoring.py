@@ -28,7 +28,7 @@ from mma_functions.cleaning import clean_target_column, standard_data_filter
 from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.modelling import predict_xgboost_ensemble
 from mma_functions.pipelines import btest_model_and_log_mlflow, clean_all_raw_data_and_save, merge_and_process_all_clean_data, scrape_all_unparsed_data
-from mma_functions.config import bet_config, betfair_login_config, config, data_processing_config, elo_config, model_hyper_params, odds_scrape_config, test_fighters
+from mma_functions.config import bet_config, betfair_login_config, config, data_processing_config, elo_config, model_hyper_params, odds_scrape_config
 from mma_functions.utils import setup_logging
 
 setup_logging()
@@ -42,7 +42,7 @@ skip_data_update = False
 skip_save_data = False
 
 # The length of the trailing window for the rolling logloss
-rolling_window_months = 8
+rolling_window_months = 3
 
 # The date to split the sample on when comparing logloss by method of victory
 period_split_date = "2025-08-01"
@@ -53,7 +53,7 @@ mlflow.set_experiment("Model_Monitoring_v2")
 
 # Load all model versions
 rf_xgb_models = {}
-model_versions = ["4.0.14", "4.1.0"]
+model_versions = ["4.0.14", "4.4.0", "5.0.0"]
 
 for i in model_versions:
     rf_xgb_models.update({str(i): joblib.load("./models/xgb_forest_v" + str(i) + ".joblib")})
@@ -80,7 +80,6 @@ if not skip_data_update:
                 data_processing_config,
                 odds_scrape_config,
                 model_hyper_params,
-                test_fighter_list=test_fighters,
                 skip_save_data=skip_save_data # whether to skip the save data and just return merged data
                 )
         
@@ -96,7 +95,7 @@ else:
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -233,4 +232,5 @@ for model_version in model_versions:
         
         mlflow.log_param("OOT_start_date", min(oot_data["date"]))
         mlflow.log_param("Last_event_date", max(backtesting_data["date"]))
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "OOT")

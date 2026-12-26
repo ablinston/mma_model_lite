@@ -36,7 +36,7 @@ data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() 
 ##########################################################################################
 
 # Apply standard filters
-data = standard_data_filter(data)
+data = standard_data_filter(data, min_train_fights=model_hyper_params["min_train_fights"])
 
 # Set target
 target = "outcome"
@@ -65,9 +65,6 @@ X_train = standard_feature_removal(X_train, differentials_only=model_hyper_param
 
 # Check data types
 data.dtypes.value_counts()
-
-# Set number of classes for training
-no_of_classes = len(set(y_train))
 
 
 # Set up experiment training

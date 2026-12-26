@@ -9,6 +9,12 @@ from mma_functions.config import odds_scrape_config
 
 logger = logging.getLogger(__name__)
 
+# The target classes in the order the models are trained on. The order is hardcoded in the
+# label_binarize and log_loss calls downstream so don't reorder it. OTH covers draws and no
+# contests, which standard_data_filter now drops, so it is a class that never turns up in the
+# data but the models are still fitted and saved expecting three outputs
+TARGET_CATEGORIES = ["L/W", "OTH", "W/L"]
+
 # This function checks five data frames containing events, fight results and stats. It checks that the same
 # events are covered in each one.
 
@@ -260,7 +266,7 @@ def clean_target_column(target_column):
     cleaned_target = np.where(target_column.isna(), np.nan, np.where((target_column == "D/D") | (target_column == "NC/NC"), "OTH", target_column))
     
     # Convert the target into a labelled column ready for multiclass modelling
-    oe = OrdinalEncoder(categories=[["L/W", "OTH", "W/L"]])
+    oe = OrdinalEncoder(categories=[TARGET_CATEGORIES])
     cleaned_target = oe.fit_transform(np.array(cleaned_target).reshape(-1, 1)).astype(int).ravel()
     
     # # Stop if the classes aren't as expected. These are hardcoded in other functions so need to be in this order
@@ -318,7 +324,15 @@ def log_final_data_stats(df, log_csv_path, config):
 
 # This function applies filters to the data for records we aren't interested in modelling and testing.
 
-def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False):
+# min_train_fights is the fewest past fights both fighters need to be in the training sample. It can be lower or higher than
+# what the test and OOT samples need, which only_bet_when_fights_over sets. None means training uses the same rule as
+# they do. The CV test periods sit inside the training sample, so they never go below the test rule but a higher
+# min_train_fights does take fights out of them
+
+# only_bet_when_fights_over needs both fighters to have more fights than this, so 2 means 3 or more. It's passed in for
+# predictions, backtesting and monitoring. Training leaves it at 2
+
+def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=None, only_bet_when_fights_over=2):
 
     # pdb.set_trace()    
 
@@ -328,7 +342,19 @@ def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False):
     # Remove any unrealistic odds
     df.loc[(df["fighter1_true_closing_odds"] >= 15) | (df["fighter2_true_closing_odds"] >= 15), "notformodel_exclusion_reason"] = "Odds out of range"
 
-    df.loc[(df["fighter1_hist_fights"] <= 2) | (df["fighter2_hist_fights"] <= 2), "notformodel_exclusion_reason"] = "Fights < 3"
+    too_few_fights = (df["fighter1_hist_fights"] <= only_bet_when_fights_over) | (df["fighter2_hist_fights"] <= only_bet_when_fights_over)
+
+    if min_train_fights is not None:
+        train_sample = df["train_test_oot_flag"] == "train"
+
+        # Fights that are only good enough for training have to come out of the CV test periods
+        for fold_col in [col for col in df.columns if "notformodel_fold_" in col]:
+            df.loc[train_sample & too_few_fights & (df[fold_col] == "test"), fold_col] = "excluded"
+
+        too_few_for_train = (df["fighter1_hist_fights"] < min_train_fights) | (df["fighter2_hist_fights"] < min_train_fights)
+        too_few_fights = np.where(train_sample, too_few_for_train, too_few_fights)
+
+    df.loc[too_few_fights, "notformodel_exclusion_reason"] = f"Fights < {only_bet_when_fights_over + 1}"
 
     # Find anyone with missing true odds
     df.loc[(df["fighter1_true_closing_odds"].isna()) | (df["fighter2_true_closing_odds"].isna()), "notformodel_exclusion_reason"] = "Missing odds"

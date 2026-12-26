@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 # rows, so they need a root putting back on. It is the plain http non www form on purpose, because
 # that is the shape already stored in the parquets and anything else makes every record look new.
 # urljoin leaves an absolute url alone, so this still works if they go back to absolute
+
 ufcstats_root = "http://ufcstats.com"
 
 def combine_fighter_stats_dfs(fighter_a_stats_df, fighter_b_stats_df, soup):
@@ -262,8 +263,10 @@ def parse_fight_details(soup):
     a df of fight details
     """
     fight_urls = []
+
     for tag in soup.select("tr.row-clickable"):
         fight_urls.append(urljoin(ufcstats_root, tag["data-href"]))
+
     fighters_in_event = []
     # The 'View Matchup' links on upcoming fights carry the same two classes as the fighter
     # names, so pick the fighters out by where they point rather than by their text

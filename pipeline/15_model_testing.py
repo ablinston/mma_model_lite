@@ -25,14 +25,14 @@ from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.modelling import predict_xgboost_ensemble
 from mma_functions.pipelines import btest_model_and_log_mlflow
 from mma_functions.tracking import log_shap_values_mlflow
-from mma_functions.config import config, model_hyper_params
+from mma_functions.config import bet_config, config, model_hyper_params
 
 # Set the model location
 model_path = "./results/final_xgboost_forest.joblib"
 
-# model_path = './models/xgb_forest_v4.1.0.joblib'
+# model_path = './models/xgb_forest_v5.0.0.joblib'
 # # Set the version number to be used in outputs
-new_version_number = '4.4.0'
+new_version_number = '5.0.0d5.9.1'
 
 # Read in the data for training
 backtesting_data = fp.ParquetFile("./data/final_dataset/final_dataset.parquet").to_pandas() # pq.ParquetDataset('./data/final_dataset/').read().to_pandas()
@@ -46,7 +46,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -101,7 +101,7 @@ mlflow.set_tracking_uri(uri="http://mlflow-mma-model.192.168.68.51.nip.io:8081")
 mlflow.set_experiment("OOT_testing")
 
 # Set this model's description for MLflow
-model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features " + str(config["test_proportion"]) + " test size"
+model_description = "XGB forest v" + new_version_number + ", " + str(len(rf_xgb_model)) + " trees, " + str(len(rf_xgb_model[0]["features"])) + " features, test from " + config["test_start_date"]
 
 ##########################################################################################
 ### Calculating metrics ###
@@ -161,6 +161,7 @@ for backtesting_params in [
         # Save the run id for if we want to register the model
         run_id = run.info.run_id
         
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "Train")
         
     mlflow.end_run()
@@ -183,6 +184,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "Test")
         
     mlflow.end_run()
@@ -210,6 +212,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "OOT")
         
     mlflow.end_run()
