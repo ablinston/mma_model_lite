@@ -1,14 +1,17 @@
 from ablinston_ml import stop_if_not
 import matplotlib.pyplot as plt
 import numpy as np
+import os
 import pandas as pd
+import re
 from scipy.stats import hmean
 import seaborn as sns
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import accuracy_score, log_loss, roc_auc_score
 from sklearn.preprocessing import label_binarize
+import xgboost as xgb
 
-from mma_functions import modelling, odds
+from mma_functions import cleaning, modelling, odds
 
 def calculate_metrics(y_pred_prob, y_test_df, fighter1_odds, fighter2_odds, classes=np.array([0, 1, 2])):
     
@@ -519,6 +522,210 @@ def summarise_bet_roi_by_ev(df):
     output_df["Sample_Size"] = stacked_df.sort_values("EV").groupby("EV_band", observed=False)["ROI_on_constant_bets"].count()
     
     return output_df
+
+# The three ways of grouping features for prediction_breakdown. Each feature goes to the first pattern it matches, so the order
+# matters. Skill is what the stat measures, timeframe is how far back it goes and opponent is who the past fights were against.
+# The stance and fighter type stats go over the whole record, so they count as full history in the timeframe
+FEATURE_GROUPS = {
+    "skill": {
+        "Odds": r"odds",
+        "Age": r"dob",
+        "Size and style": r"height|reach|weight|womens|time_format|fighter_type|matchup|(?<!opp_)(?<!di)stance",
+        "Power and durability": r"_kd|knocked_out",
+        "Takedowns and control": r"_td_|_ctrl_",
+        "Submissions": r"_sub_|_sub\.|subs_per",
+        "Striking": r"str\.|strike|_head_|_body_|_leg_|_distance_|_clinch_|_ground_",
+        "Record and experience": r"elo|streak|win|loss|_[WL]_|date_last|fights$|fight_minutes|fight_length"
+    },
+    "timeframe": {
+        "Not from past fights": r"odds|dob|height|reach|weight|womens|time_format|fighter_type|matchup|(?<!opp_)(?<!di)stance",
+        "Recent fights": r"last_\d+_fight|_\d+_fights",
+        "Full history": r"hist|elo|date_last|round|per_"
+    },
+    "opponent": {
+        "Not from past fights": r"odds|dob|height|reach|weight|womens|time_format|fighter_type|matchup|(?<!opp_)(?<!di)stance",
+        "Against this stance": r"opp_stance",
+        "Against this fighter type": r"opp_type",
+        "All opponents": r"hist|elo|date_last|round|per_"
+    }
+}
+
+def group_features(features, group_by="skill"):
+    """
+    This function takes a list of features and returns the group each one belongs to, in the same order
+    
+    Args:
+        features (list): the feature names
+        group_by (str): "skill", "timeframe" or "opponent", see FEATURE_GROUPS
+    """
+    
+    return [next((group for group, pattern in FEATURE_GROUPS[group_by].items() if re.search(pattern, feature)), "Other") for feature in features]
+
+def prediction_breakdown(models, X, group_by="skill", aggregate=False):
+    """
+    This function breaks down fighter1's predicted win probability into where the model started, its general bias and what each
+    group of features added or took away. All in percentage points and they add up to the prediction from predict_xgboost_ensemble.
+    For fighter2 just flip the signs.
+    
+    The start is the odds for a model trained with a base margin and 50% for one without. Which it is comes from the model itself.
+    
+    SHAP values are in log odds, so for each model they're scaled to the change in probability between the start and the
+    prediction. That's done before averaging over the models because the prediction is an average of probabilities.
+    
+    Args:
+        models (list): the forest of models
+        X (pd.DataFrame): the fights to break down, as they would go into predict_xgboost_ensemble
+        group_by (str): "skill", "timeframe" or "opponent", see FEATURE_GROUPS
+        aggregate (bool): False gives a row per fight. True gives a row per group, with the average effect and the average size
+            of the effect ignoring its direction
+    """
+    
+    # pdb.set_trace()
+    
+    X = cleaning.clean_inf_and_large(X).copy()
+    
+    # Check if columns need to be renamed
+    if any("_sub.att" in feature for feature in models[0]["features"]):
+        X.columns = X.columns.str.replace("_sub_attempt", "_sub.att")
+    
+    groups = list(FEATURE_GROUPS[group_by]) + ["Other"]
+    breakdowns = []
+    
+    for model in models:
+        
+        stop_if_not(not model.get("calibrated", False), "Model isn't calibrated in prediction_breakdown, the SHAP values wouldn't add up to its predictions")
+        
+        booster = model["model"]
+        base_margin = modelling.get_base_margin(X, model.get("params", {}).get("base_margin_cols"))
+        dmatrix = xgb.DMatrix(X[booster.feature_names], base_margin=base_margin)
+        
+        # The log odds of fighter1 winning over fighter2 is the W/L class minus the L/W class
+        base_margin = base_margin.reshape(-1, 3)
+        start = base_margin[:, 2] - base_margin[:, 0]
+        shap_values = booster.predict(dmatrix, pred_contribs=True)
+        shap_values = shap_values[:, 2, :] - shap_values[:, 0, :]
+        
+        # The last column is the bias, which has the base margin in it
+        effects = pd.DataFrame(shap_values[:, :-1], index=X.index).T.groupby(group_features(booster.feature_names, group_by)).sum().T
+        effects = effects.reindex(columns=groups, fill_value=0)
+        effects.insert(0, "General bias", shap_values[:, -1] - start)
+        
+        # Scale from log odds to the change in probability
+        total = effects.sum(axis=1)
+        start_prob = 1 / (1 + np.exp(-start))
+        end_prob = 1 / (1 + np.exp(-(start + total)))
+        scale = np.where(total.abs() > 1e-6, (end_prob - start_prob) / total.where(total.abs() > 1e-6, 1), start_prob * (1 - start_prob))
+        effects = effects.mul(scale, axis=0)
+        
+        # What's left is the bit of probability the model gives to a draw or no contest
+        prediction = booster.predict(dmatrix)[:, 2]
+        effects.insert(0, "Start", start_prob)
+        effects["Draw or no contest"] = prediction - end_prob
+        effects["Prediction"] = prediction
+        
+        breakdowns.append(effects * 100)
+    
+    breakdown = sum(breakdowns) / len(breakdowns)
+    
+    # Only keep other if something has actually landed in it
+    if (breakdown["Other"] == 0).all():
+        breakdown.drop(columns=["Other"], inplace=True)
+    
+    if aggregate:
+        sizes = breakdown.abs().mean()
+        sizes[["Start", "Prediction"]] = np.nan
+        return pd.DataFrame({"Average effect": breakdown.mean(), "Average size": sizes})
+    
+    return breakdown
+
+def plot_prediction_breakdown(breakdowns, fighter1, fighter2):
+    """
+    Charts the breakdowns of one fight from prediction_breakdown. There's a panel for each one, with every bar carrying on from
+    where the last one finished so they step from the start to the prediction.
+    
+    Args:
+        breakdowns (dict): the name of each breakdown and its row for the fight
+        fighter1 (str): the fighter the prediction is for
+        fighter2 (str): their opponent
+    """
+    
+    # Leave out anything too small to see
+    steps = {name: row[(row.abs() >= 0.05) | row.index.isin(["Start", "Prediction"])] for name, row in breakdowns.items()}
+    
+    height = 1.7 + sum(0.35 * len(row) + 0.4 for row in steps.values())
+    fig, axes = plt.subplots(
+        len(steps), 1, 
+        sharex=True, 
+        figsize=(9, height), 
+        gridspec_kw={"height_ratios": [len(row) for row in steps.values()]})
+    
+    for ax, (name, row) in zip(axes, steps.items()):
+        
+        effects = row.drop(["Start", "Prediction"])
+        ends = row["Start"] + effects.cumsum()
+        
+        ax.barh(range(1, len(effects) + 1), effects, left=ends - effects, height=0.55, color=np.where(effects > 0, "#257de0", "#ec4647"), zorder=2)
+        ax.plot([row["Start"], row["Prediction"]], [0, len(effects) + 1], "o", color="#191919", markersize=8, zorder=3)
+        
+        # Label the bars on the side they're heading towards
+        for i, (effect, end) in enumerate(zip(effects, ends), start=1):
+            ax.annotate(f"{effect:+.1f}", (end, i), xytext=(5 if effect > 0 else -5, 0), textcoords="offset points", ha="left" if effect > 0 else "right", va="center", fontsize=9, color="#191919")
+        for i, value in [(0, row["Start"]), (len(effects) + 1, row["Prediction"])]:
+            ax.annotate(f"{value:.1f}%", (value, i), xytext=(9, 0), textcoords="offset points", va="center", fontsize=10, fontweight="bold", color="#191919")
+        
+        ax.set_yticks(range(len(row)), ["Start"] + effects.index.tolist() + ["Prediction"], color="#191919")
+        ax.invert_yaxis()
+        ax.set_title(name.capitalize(), loc="left", fontsize=11, fontweight="bold", color="#191919")
+        ax.grid(False)
+        ax.grid(axis="x", color="#e7e7e7", linewidth=0.8)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0, colors="#666666")
+        ax.spines[:].set_visible(False)
+        
+        # Leave room for the labels at each end. Bars ignore the margin on the side they start from without the first line
+        ax.use_sticky_edges = False
+        ax.margins(x=0.12)
+    
+    ax.set_xlabel(f"{fighter1} win probability (%)", color="#666666")
+    
+    fig.suptitle(f"{fighter1} v {fighter2}", x=0.02, y=1 - 0.15 / height, ha="left", va="top", fontsize=14, fontweight="bold", color="#191919")
+    fig.legend(
+        handles=[plt.Rectangle((0, 0), 1, 1, color="#257de0"), plt.Rectangle((0, 0), 1, 1, color="#ec4647")], 
+        labels=[f"Towards {fighter1}", f"Towards {fighter2}"], 
+        loc="upper left", bbox_to_anchor=(0.01, 1 - 0.4 / height), ncols=2, frameon=False, fontsize=9)
+    fig.tight_layout(rect=(0, 0, 1, 1 - 0.45 / height))
+    
+    return fig
+
+def save_prediction_breakdowns(models, X, fights, output_folder):
+    """
+    This function saves a csv and a chart of every breakdown for each fight. The files are named by the date and bout, so
+    running it again on the same fight overwrites them.
+    
+    Args:
+        models (list): the forest of models
+        X (pd.DataFrame): the fights as they went into predict_xgboost_ensemble
+        fights (pd.DataFrame): the date, bout and fighter names, with rows in the same order as X
+        output_folder (str): where to save them
+    """
+    
+    os.makedirs(output_folder, exist_ok=True)
+    
+    breakdowns = {name: prediction_breakdown(models, X, group_by=name) for name in FEATURE_GROUPS}
+    
+    for i in range(0, len(fights)):
+        
+        fight = fights.iloc[i]
+        fight_breakdowns = {name: breakdown.iloc[i] for name, breakdown in breakdowns.items()}
+        file_path = f"{output_folder}/{str(fight['date'])[:10]}_{fight['bout']}"
+        
+        output_df = pd.concat(fight_breakdowns, names=["breakdown", "group"]).rename("percentage_points").reset_index()
+        output_df.insert(0, "fighter", fight["fighter1"])
+        output_df.to_csv(file_path + ".csv", index=False)
+        
+        fig = plot_prediction_breakdown(fight_breakdowns, fight["fighter1"], fight["fighter2"])
+        fig.savefig(file_path + ".png", dpi=150)
+        plt.close(fig)
 
 # This function takes a dataset of actuals and prediction probabilities (which must correspond in rows to each other)
 # It returns a data frame with added columns for the EVs of each bet and bet sizing

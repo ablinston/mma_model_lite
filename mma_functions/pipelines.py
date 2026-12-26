@@ -1002,6 +1002,9 @@ def predict_future_events(
                 print(f"EV: {bets_to_place.iloc[i]['bet_ev']:.2f} at {bets_to_place.iloc[i]['bet_assumed_odds']:.2f} odds", file=file)
                 print(f"Min exchange odds (EV >= {bet_config['min_ev_to_bet']:.2f}): {bets_to_place.iloc[i]['Bet_min_exchange_odds']:.2f}", file=file)
 
+        # Save what's behind each prediction
+        evaluation.save_prediction_breakdowns(rf_xgb_model, X_upcoming, upcoming_fights_for_model, f"{output_path}/shap")
+
     return summary_data
 
 # This function scrapes event details from UFCStats.com given a list of urls to events
