@@ -102,7 +102,7 @@ train_time = time.time() - start
 
 # Set which columns and metrics we're interested in
 breakdown_cols = ["weightclass", "year", "month_year", "time_format", "fighter_history", "date"]
-breakdown_metrics= ["Avg WL only AUC", "X Odds Avg WL only AUC", "Hmean WL only Accuracy", "X Odds Hmean WL only Accuracy", "Logloss", "X Odds Logloss", "Sample Size"]
+breakdown_metrics= ["Avg WL only AUC", "X Odds Avg WL only AUC", "Hmean WL only Accuracy", "X Odds Hmean WL only Accuracy", "Logloss", "X Odds Logloss", "Logloss Standard Error", "X Odds Logloss Standard Error", "Sample Size"]
 target = "outcome"
 
 backtesting_params = {

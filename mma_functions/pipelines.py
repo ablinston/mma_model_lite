@@ -1726,9 +1726,9 @@ def btest_model_and_log_mlflow(actuals_data, prediction_probabilities, breakdown
         # Sort it
         summary_df.sort_values("group", inplace=True)
         
-        # Calculate any differences with odds if available
+        # Calculate any differences with odds if available. The gap between two standard errors means nothing, so leave it out
         for sub_col in summary_df.columns:
-            if "X Odds " + sub_col in summary_df.columns:
+            if "X Odds " + sub_col in summary_df.columns and sub_col != "Logloss Standard Error":
                 summary_df["Diff " + sub_col] = summary_df[sub_col] - summary_df["X Odds " + sub_col]
         
         print(summary_df)

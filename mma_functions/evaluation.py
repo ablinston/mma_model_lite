@@ -78,6 +78,7 @@ def calculate_metrics(y_pred_prob, y_test_df, fighter1_odds, fighter2_odds, clas
         "Avg WL only AUC": np.mean([wl_auc, lw_auc]),
         "Hmean WL only Accuracy": hmean([lw_accuracy, wl_accuracy]),
         "Logloss": log_loss_result,
+        "Logloss Standard Error": modelling.log_loss_standard_error(y_test_df, y_pred_prob),
         "EV MSE": ev_mse,
         "Sample Size": len(y_pred)
     }
@@ -149,6 +150,7 @@ def calculate_metrics_odds(X_test, y_test, classes=np.array([0, 1, 2])):
         "X Odds L/W Accuracy": lw_accuracy,
         "X Odds Avg WL only AUC": np.mean([wl_auc, lw_auc]),
         "X Odds Logloss": log_loss_result,
+        "X Odds Logloss Standard Error": modelling.log_loss_standard_error(y_test, y_pred_prob),
         "X Odds EV MSE": ev_mse,
         "X Odds Hmean WL only Accuracy": hmean([lw_accuracy, wl_accuracy])
     }
@@ -232,6 +234,8 @@ def rolling_log_loss(actuals_data, prediction_probabilities, target, months=8, m
             "date": pd.Timestamp(window_end),
             "Logloss": log_loss(target[row_filter], prediction_probabilities[row_filter], labels=classes),
             "X Odds Logloss": log_loss(target[row_filter], odds_probabilities[row_filter], labels=classes),
+            "Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], prediction_probabilities[row_filter]),
+            "X Odds Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], odds_probabilities[row_filter]),
             "Sample Size": int(row_filter.sum()),
             # Draws and no contests are class 1 and get almost no probability, so log loss jumps when one
             # lands in the window. Counting them makes a spike explainable rather than looking like drift
@@ -239,7 +243,7 @@ def rolling_log_loss(actuals_data, prediction_probabilities, target, months=8, m
             })
 
     # Name the columns so an empty result is still usable rather than a frame with nothing on it
-    return pd.DataFrame(rolling_rows, columns=["date", "Logloss", "X Odds Logloss", "Sample Size", "OTH Fights"])
+    return pd.DataFrame(rolling_rows, columns=["date", "Logloss", "X Odds Logloss", "Logloss Standard Error", "X Odds Logloss Standard Error", "Sample Size", "OTH Fights"])
 
 # This function charts the rolling log loss of the model against the odds
 
@@ -309,6 +313,8 @@ def log_loss_by_group_and_period(actuals_data, prediction_probabilities, target,
                 period_col: period,
                 "Logloss": log_loss(target[row_filter], prediction_probabilities[row_filter], labels=classes),
                 "X Odds Logloss": log_loss(target[row_filter], odds_probabilities[row_filter], labels=classes),
+                "Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], prediction_probabilities[row_filter]),
+                "X Odds Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], odds_probabilities[row_filter]),
                 "Sample Size": int(row_filter.sum()),
                 # A draw or no contest costs about three times what an ordinary fight does, so a cell
                 # going from one to three of them looks like the model falling apart
@@ -323,7 +329,7 @@ def log_loss_by_group_and_period(actuals_data, prediction_probabilities, target,
     group_metrics = pd.DataFrame(group_rows)
     
     # Put the periods side by side so the change can be read off
-    period_metrics = group_metrics.pivot(index=group_col, columns=period_col, values=["Logloss", "X Odds Logloss", "Sample Size", "OTH Fights"])
+    period_metrics = group_metrics.pivot(index=group_col, columns=period_col, values=["Logloss", "X Odds Logloss", "Logloss Standard Error", "X Odds Logloss Standard Error", "Sample Size", "OTH Fights"])
     period_metrics.columns = [metric + " " + str(period) for metric, period in period_metrics.columns]
 
     # Add the change between the first and last period. With only one period there is nothing to
@@ -399,6 +405,8 @@ def log_loss_by_odds_quartile(actuals_data, prediction_probabilities, target, cl
                 "Quartile": quartile,
                 "Logloss": log_loss(target[row_filter], prediction_probabilities[row_filter], labels=classes),
                 "X Odds Logloss": log_loss(target[row_filter], odds_probabilities[row_filter], labels=classes),
+                "Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], prediction_probabilities[row_filter]),
+                "X Odds Logloss Standard Error": modelling.log_loss_standard_error(target[row_filter], odds_probabilities[row_filter]),
                 "Sample Size": int(row_filter.sum())
                 })
 

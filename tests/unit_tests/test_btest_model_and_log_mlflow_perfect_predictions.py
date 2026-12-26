@@ -67,6 +67,7 @@ def test_btest_model_and_log_mlflow_perfect_predictions(mock_log_artifact, mock_
     )
 
     calc_metrics["Logloss"] = np.round(calc_metrics["Logloss"], 8)
+    calc_metrics["Logloss Standard Error"] = np.round(calc_metrics["Logloss Standard Error"], 8)
     
     # Example validation: Check if "Backtesting_ROI" was logged
     assert calc_metrics == {"Accuracy": 1.0,
@@ -77,10 +78,12 @@ def test_btest_model_and_log_mlflow_perfect_predictions(mock_log_artifact, mock_
      "Avg WL only AUC": 1.0,
      "Hmean WL only Accuracy": 1.0,
      "Logloss": 0,
+     "Logloss Standard Error": 0,
      "EV MSE": 0.0,
      "Sample Size": 7}
     
     calc_odds_metrics["X Odds Logloss"] = np.round(calc_odds_metrics["X Odds Logloss"], 8)
+    calc_odds_metrics["X Odds Logloss Standard Error"] = np.round(calc_odds_metrics["X Odds Logloss Standard Error"], 8)
     
     assert calc_odds_metrics == {"X Odds Accuracy": 1.0,
      "X Odds W/L AUC": 1.0,
@@ -89,6 +92,7 @@ def test_btest_model_and_log_mlflow_perfect_predictions(mock_log_artifact, mock_
      "X Odds L/W Accuracy": 1.0,
      "X Odds Avg WL only AUC": 1.0,
      "X Odds Logloss": 0,
+     "X Odds Logloss Standard Error": 0,
      "X Odds EV MSE": 0.0,
      "X Odds Hmean WL only Accuracy": 1.0}
 
