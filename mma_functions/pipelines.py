@@ -878,7 +878,7 @@ def predict_future_events(
     # pdb.set_trace()
             
     # Apply standard filters
-    forecasting_data = cleaning.standard_data_filter(forecasting_data, include_upcoming=True, keep_rows_with_flag=True, min_fights_to_bet=bet_config["min_fights_to_bet"])
+    forecasting_data = cleaning.standard_data_filter(forecasting_data, include_upcoming=True, keep_rows_with_flag=True, only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
     ##########################################################################################
     ### Choose which events to predict ###

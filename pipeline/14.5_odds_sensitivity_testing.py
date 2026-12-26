@@ -40,7 +40,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -126,7 +126,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model predictions
         prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_train, y_train, model_hyper_params)
@@ -151,7 +151,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model predictions
         prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_test, y_test, model_hyper_params)
@@ -174,7 +174,7 @@ for i in range(0, 10):
         
         # Log parameters
         mlflow.log_params(backtesting_params)
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         
         # Get the model input data
         X_oot, temp1, y_oot, temp2, temp3, temp4, temp5 = prep_data_for_model_training(

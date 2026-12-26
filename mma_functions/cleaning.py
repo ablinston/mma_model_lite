@@ -324,13 +324,15 @@ def log_final_data_stats(df, log_csv_path, config):
 
 # This function applies filters to the data for records we aren't interested in modelling and testing.
 
-# min_train_fights lets fighters with less history into the training sample only. Test, OOT and the test period of every CV
-# fold always need 3 fights
+# min_train_fights is the fewest past fights both fighters need to be in the training sample. It can be lower or higher than
+# what the test and OOT samples need, which only_bet_when_fights_over sets. None means training uses the same rule as
+# they do. The CV test periods sit inside the training sample, so they never go below the test rule but a higher
+# min_train_fights does take fights out of them
 
-# min_fights_to_bet is how many fights both fighters need to have more than. It's passed in for predictions, backtesting
-# and monitoring. Training sticks with more than 2
+# only_bet_when_fights_over needs both fighters to have more fights than this, so 2 means 3 or more. It's passed in for
+# predictions, backtesting and monitoring. Training leaves it at 2
 
-def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=3, min_fights_to_bet=2):
+def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=None, only_bet_when_fights_over=2):
 
     # pdb.set_trace()    
 
@@ -340,17 +342,19 @@ def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, 
     # Remove any unrealistic odds
     df.loc[(df["fighter1_true_closing_odds"] >= 15) | (df["fighter2_true_closing_odds"] >= 15), "notformodel_exclusion_reason"] = "Odds out of range"
 
-    too_few_fights = (df["fighter1_hist_fights"] <= min_fights_to_bet) | (df["fighter2_hist_fights"] <= min_fights_to_bet)
+    too_few_fights = (df["fighter1_hist_fights"] <= only_bet_when_fights_over) | (df["fighter2_hist_fights"] <= only_bet_when_fights_over)
 
-    if min_train_fights < 3:
-        train_only = too_few_fights & (df["train_test_oot_flag"] == "train") & (df["fighter1_hist_fights"] >= min_train_fights) & (df["fighter2_hist_fights"] >= min_train_fights)
-        too_few_fights = too_few_fights & ~train_only
+    if min_train_fights is not None:
+        train_sample = df["train_test_oot_flag"] == "train"
 
-        # The CV test periods sit inside the training sample, so these have to come out of those too
+        # Fights that are only good enough for training have to come out of the CV test periods
         for fold_col in [col for col in df.columns if "notformodel_fold_" in col]:
-            df.loc[train_only & (df[fold_col] == "test"), fold_col] = "excluded"
+            df.loc[train_sample & too_few_fights & (df[fold_col] == "test"), fold_col] = "excluded"
 
-    df.loc[too_few_fights, "notformodel_exclusion_reason"] = f"Fights < {min_fights_to_bet + 1}"
+        too_few_for_train = (df["fighter1_hist_fights"] < min_train_fights) | (df["fighter2_hist_fights"] < min_train_fights)
+        too_few_fights = np.where(train_sample, too_few_for_train, too_few_fights)
+
+    df.loc[too_few_fights, "notformodel_exclusion_reason"] = f"Fights < {only_bet_when_fights_over + 1}"
 
     # Find anyone with missing true odds
     df.loc[(df["fighter1_true_closing_odds"].isna()) | (df["fighter2_true_closing_odds"].isna()), "notformodel_exclusion_reason"] = "Missing odds"

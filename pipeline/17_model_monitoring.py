@@ -95,7 +95,7 @@ else:
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -232,5 +232,5 @@ for model_version in model_versions:
         
         mlflow.log_param("OOT_start_date", min(oot_data["date"]))
         mlflow.log_param("Last_event_date", max(backtesting_data["date"]))
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "OOT")

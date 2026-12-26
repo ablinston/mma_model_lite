@@ -15,7 +15,7 @@ switch_fighters_randomly: False
 # Set whether we include differential features only in the model features
 differential_features_only: False
 
-# Set the minimum number of past fights both fighters need to be in the training data. Testing always needs 3, including the CV test folds, so 3 here means no extra training fights
+# Set the minimum number of past fights both fighters need to be in the training data. This doesn't touch the test and OOT samples. They need 3 in the training scripts, and in backtesting and monitoring they go by only_bet_when_fights_over in the bet config. The CV test folds need 3 as well, but going above 3 here takes fights out of those too, so CV scores won't compare with a run on 3
 min_train_fights: 3
 
 # Set which loss function to use. mlogloss is the most common, but ev_loss_function is the custom one I made
@@ -36,8 +36,9 @@ open_odds_only: False
 # Set whether to use the mean_closing_odds or best_closing_odds in the backtesting i.e. to derive _backtesting_odds features.
 odds_to_use: betfair_exch_odds
 
-# Set whether to trim model features to try to remove duplicated similar but slightly different features. Just keep the highest importance version
-# trim_model_features: False # Is a hyperparameter now
+# Set whether to trim model features to try to remove duplicated similar but slightly different features, e.g. the bayes and ratio versions of the same stat. Just keep the highest importance version
+# Script 12 uses it in the optimisation and again when it saves the final feature set. If it ever goes back to being an hp.choice, the save needs the value off the best trial instead
+trim_model_features: True
 
 # Set whether to use bootstrapping and bagging on the training data, or just use the training dataset. If enabled, the model will take the subsample and increase the sample size back to the original dataset through bootstrapping
 xgb_forest_bagging: True

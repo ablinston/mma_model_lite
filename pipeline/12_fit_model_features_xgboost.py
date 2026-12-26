@@ -152,18 +152,12 @@ space = {
     "hyperopt_early_stopping": 25
 }
 
-# Whether to drop near duplicate features, e.g. the bayes and ratio versions of the same stat.
-# Read in the inner optimisation and again when the final feature set is saved, so both have to
-# agree. If this ever goes back to being an hp.choice, the save at the end needs the value off the
-# best trial instead
-trim_model_features = True
-
 # Set the hyperopt parameters for the inner optimisation
 params_inner = {
      "nthread": 3, # Only applies to CPU cores
      "learning_rate": hp.uniform("learning_rate", 0.005, 0.1), # Learning rate #  0.01-0.2 is considered low-moderate learning rates
      "min_child_weight": hp.quniform("min_child_weight", 8, 30, 1), # The min observations that should be left in a leaf node    
-     "subsample": hp.quniform("subsample", 0.2, 1, 0.01), #0.85,
+     "subsample": 0.85, # hp.quniform("subsample", 0.2, 1, 0.01), #0.85,
      "colsample_bytree": hp.quniform("colsample_bytree", 0.01, 0.8, 0.01),
      "max_depth": hp.quniform("max_depth", 1, 10, 1),
      "max_bin": 100, # used in the hist method to speed up, this says how many bins the vars should be split into
@@ -185,7 +179,7 @@ params_inner = {
      "switch_all_fighters_and_stack": model_hyper_params["switch_all_fighters_and_stack"],
      "win_loss_only": True, # hp.choice('win_loss_only', [True, False]), # Almost all best trials end up with this as True
      "loss_function" : model_hyper_params["loss_function"],
-     "trim_model_features": trim_model_features, #hp.choice('trim_model_features', [True, False]),
+     "trim_model_features": model_hyper_params["trim_model_features"], #hp.choice('trim_model_features', [True, False]),
      "base_margin_cols": model_hyper_params["base_margin_cols"] 
 }
 
@@ -205,7 +199,7 @@ best = fmin(fn=objective_xgboost_features_mlflow,
 #########################################
 ### MANUALLY SET
 
-chosen_number_of_features = 196
+chosen_number_of_features = 197
 
 #########################################
 
@@ -241,7 +235,7 @@ column_names = X_train_master.columns.tolist()[0:chosen_number_of_features]
 # Ensure that both fighter1 and fighter2 versions of columns are in there
 column_names = column_names + list_swap_fighter1_fighter2(column_names)
 
-if trim_model_features:
+if model_hyper_params["trim_model_features"]:
     column_names = trim_column_list(column_names)
 
 # Save to a YAML file
@@ -253,7 +247,7 @@ with open("./configs/final_model_features.yaml", "w") as file:
 #########################################
 ### MANUALLY SET
 
-run_name = "adorable-cow-177"
+run_name = "crawling-lynx-149"
 
 #########################################
 

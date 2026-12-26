@@ -46,7 +46,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
+backtesting_data = standard_data_filter(backtesting_data, min_train_fights=model_hyper_params["min_train_fights"], only_bet_when_fights_over=bet_config["only_bet_when_fights_over"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -161,7 +161,7 @@ for backtesting_params in [
         # Save the run id for if we want to register the model
         run_id = run.info.run_id
         
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "Train")
         
     mlflow.end_run()
@@ -184,7 +184,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "Test")
         
     mlflow.end_run()
@@ -212,7 +212,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
-        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
+        mlflow.log_param("only_bet_when_fights_over", bet_config["only_bet_when_fights_over"])
         mlflow.set_tag("Sample", "OOT")
         
     mlflow.end_run()

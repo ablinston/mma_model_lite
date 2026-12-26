@@ -5,9 +5,9 @@ model_to_use: './models/xgb_forest_v5.0.0.joblib'
 min_prob_to_bet: 0.25
 min_ev_to_bet: 0.1
 
-# Set how many past fights both fighters need to have more than for a fight to be predicted and bet on, so 4 means
-# 5 or more each. The backtesting and monitoring scripts use it too. The final model is chosen on more than 2
-min_fights_to_bet: 3
+# Only predict and bet on a fight when both fighters have more past fights than this, so 4 means 5 or more each.
+# The backtesting and monitoring scripts use it too. The final model is chosen on more than 2
+only_bet_when_fights_over: 3
 
 # Only place a bet when the model picks the same winner as the market does. False lets a value bet
 # go on an underdog the model rates below its opponent, which is what happens at a low min_prob_to_bet
