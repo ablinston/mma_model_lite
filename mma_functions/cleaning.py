@@ -327,7 +327,10 @@ def log_final_data_stats(df, log_csv_path, config):
 # min_train_fights lets fighters with less history into the training sample only. Test, OOT and the test period of every CV
 # fold always need 3 fights
 
-def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=3):
+# min_fights_to_bet is how many fights both fighters need to have more than. It's passed in for predictions, backtesting
+# and monitoring. Training sticks with more than 2
+
+def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, min_train_fights=3, min_fights_to_bet=2):
 
     # pdb.set_trace()    
 
@@ -337,7 +340,7 @@ def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, 
     # Remove any unrealistic odds
     df.loc[(df["fighter1_true_closing_odds"] >= 15) | (df["fighter2_true_closing_odds"] >= 15), "notformodel_exclusion_reason"] = "Odds out of range"
 
-    too_few_fights = (df["fighter1_hist_fights"] <= 2) | (df["fighter2_hist_fights"] <= 2)
+    too_few_fights = (df["fighter1_hist_fights"] <= min_fights_to_bet) | (df["fighter2_hist_fights"] <= min_fights_to_bet)
 
     if min_train_fights < 3:
         train_only = too_few_fights & (df["train_test_oot_flag"] == "train") & (df["fighter1_hist_fights"] >= min_train_fights) & (df["fighter2_hist_fights"] >= min_train_fights)
@@ -347,7 +350,7 @@ def standard_data_filter(df, include_upcoming=False, keep_rows_with_flag=False, 
         for fold_col in [col for col in df.columns if "notformodel_fold_" in col]:
             df.loc[train_only & (df[fold_col] == "test"), fold_col] = "excluded"
 
-    df.loc[too_few_fights, "notformodel_exclusion_reason"] = "Fights < 3"
+    df.loc[too_few_fights, "notformodel_exclusion_reason"] = f"Fights < {min_fights_to_bet + 1}"
 
     # Find anyone with missing true odds
     df.loc[(df["fighter1_true_closing_odds"].isna()) | (df["fighter2_true_closing_odds"].isna()), "notformodel_exclusion_reason"] = "Missing odds"

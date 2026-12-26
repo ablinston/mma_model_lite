@@ -42,7 +42,7 @@ skip_data_update = False
 skip_save_data = False
 
 # The length of the trailing window for the rolling logloss
-rolling_window_months = 8
+rolling_window_months = 3
 
 # The date to split the sample on when comparing logloss by method of victory
 period_split_date = "2025-08-01"
@@ -53,7 +53,7 @@ mlflow.set_experiment("Model_Monitoring_v2")
 
 # Load all model versions
 rf_xgb_models = {}
-model_versions = ["4.0.14", "4.1.0"]
+model_versions = ["4.0.14", "4.4.0", "5.0.0"]
 
 for i in model_versions:
     rf_xgb_models.update({str(i): joblib.load("./models/xgb_forest_v" + str(i) + ".joblib")})
@@ -95,7 +95,7 @@ else:
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -232,4 +232,5 @@ for model_version in model_versions:
         
         mlflow.log_param("OOT_start_date", min(oot_data["date"]))
         mlflow.log_param("Last_event_date", max(backtesting_data["date"]))
+        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
         mlflow.set_tag("Sample", "OOT")

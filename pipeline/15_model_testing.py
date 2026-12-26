@@ -25,7 +25,7 @@ from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.modelling import predict_xgboost_ensemble
 from mma_functions.pipelines import btest_model_and_log_mlflow
 from mma_functions.tracking import log_shap_values_mlflow
-from mma_functions.config import config, model_hyper_params
+from mma_functions.config import bet_config, config, model_hyper_params
 
 # Set the model location
 model_path = "./results/final_xgboost_forest.joblib"
@@ -46,7 +46,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -161,6 +161,7 @@ for backtesting_params in [
         # Save the run id for if we want to register the model
         run_id = run.info.run_id
         
+        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
         mlflow.set_tag("Sample", "Train")
         
     mlflow.end_run()
@@ -183,6 +184,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
+        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
         mlflow.set_tag("Sample", "Test")
         
     mlflow.end_run()
@@ -210,6 +212,7 @@ for backtesting_params in [
             target_column=target,
             backtesting_params=backtesting_params)
         
+        mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
         mlflow.set_tag("Sample", "OOT")
         
     mlflow.end_run()

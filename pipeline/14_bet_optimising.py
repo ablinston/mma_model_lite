@@ -20,7 +20,7 @@ from mma_functions.cleaning import standard_data_filter
 from mma_functions.dataset import prep_data_for_model_training
 from mma_functions.modelling import predict_xgboost_ensemble
 from mma_functions.pipelines import btest_model_and_log_mlflow
-from mma_functions.config import final_model_features
+from mma_functions.config import bet_config, final_model_features
 
 # Set the model location
 model_path = "./results/final_xgboost_forest.joblib"
@@ -36,7 +36,7 @@ rf_xgb_model = joblib.load(model_path)
 ##########################################################################################
 
 # Apply standard filters
-backtesting_data = standard_data_filter(backtesting_data)
+backtesting_data = standard_data_filter(backtesting_data, min_fights_to_bet=bet_config["min_fights_to_bet"])
 
 # Create an ID column to easily filter the data
 backtesting_data["id"] = backtesting_data.index
@@ -116,6 +116,7 @@ for min_prob_to_bet in [0.3, 0.4, 0.49]: # np.arange(0.1, 0.7, 0.1):
                     
                     # Log parameters
                     mlflow.log_params(backtesting_params)
+                    mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
                     
                     # Get the model predictions
                     prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_train, y_train)
@@ -140,6 +141,7 @@ for min_prob_to_bet in [0.3, 0.4, 0.49]: # np.arange(0.1, 0.7, 0.1):
                     
                     # Log parameters
                     mlflow.log_params(backtesting_params)
+                    mlflow.log_param("min_fights_to_bet", bet_config["min_fights_to_bet"])
                     
                     # Get the model predictions
                     prediction_probabilities, temp = predict_xgboost_ensemble(rf_xgb_model, X_test, y_test)
