@@ -1642,6 +1642,10 @@ def btest_model_and_log_mlflow(actuals_data, prediction_probabilities, breakdown
         # Log the overall odds metrics in MLflow
         tracking.log_metrics_odds_mlflow(actuals_data, actuals_data["target"])
 
+        # Log how confident we can be that the model beats the odds rather than getting lucky. Higher is better
+        odds_probabilities = odds.odds_to_probabilities(actuals_data["fighter1_backtesting_odds"], actuals_data["fighter2_backtesting_odds"])
+        mlflow.log_metric("Logloss Confidence vs Odds", modelling.log_loss_confidence(actuals_data["target"], prediction_probabilities, odds_probabilities))
+
         # Log the logloss over a trailing window, so a drift in performance shows up as a trend
         # rather than as noise. This has to come before the breakdown loop below, which converts
         # its columns to strings and would leave the date column unusable for date arithmetic

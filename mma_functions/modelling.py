@@ -7,7 +7,7 @@ import mlflow
 import numpy as np
 import pandas as pd
 import pdb
-from scipy.stats import hmean, sem
+from scipy.stats import hmean, sem, ttest_rel
 from sklearn.metrics import accuracy_score, auc, log_loss, roc_auc_score
 from sklearn.model_selection import KFold
 from sklearn.preprocessing import label_binarize
@@ -225,6 +225,30 @@ def log_loss_standard_error(y_true, y_pred_prob):
     actual_probs = np.clip(y_pred_prob[np.arange(len(y_true)), y_true], eps, 1 - eps)
 
     return sem(-np.log(actual_probs))
+
+def log_loss_confidence(y_true, y_pred_prob, odds_prob):
+    """
+    Calculates how confident we can be that the model has a lower log loss than the odds. It's 1 minus the p value
+    of a one sided paired test on the difference for each fight, because both are scored on the same fights and
+    their losses move together.
+
+    Parameters:
+    - y_true (array): True fight outcome (0 = Fighter 2 win, 1 = Draw, 2 = Fighter 1 win)
+    - y_pred_prob (array): Model probabilities for each class of the outcome
+    - odds_prob (array): Odds probabilities for each class of the outcome
+
+    Returns:
+    - The confidence from 0 to 1. Near 1 means the model is better, 0.5 is no evidence either way and near 0 means the odds are better
+    """
+    y_true = np.array(y_true, dtype=int)
+    rows = np.arange(len(y_true))
+
+    # Clip like log_loss does, otherwise a draw with no probability gives an infinite loss
+    eps = np.finfo(float).eps
+    model_loss = -np.log(np.clip(np.array(y_pred_prob, dtype=float)[rows, y_true], eps, 1 - eps))
+    odds_loss = -np.log(np.clip(np.array(odds_prob, dtype=float)[rows, y_true], eps, 1 - eps))
+
+    return 1 - ttest_rel(model_loss, odds_loss, alternative="less").pvalue
 
 def ev_loss_function(y_pred, y_true, odds_fighter_1, odds_fighter_2, return_loss=False, for_feval=False, input_probs=False):
     """
