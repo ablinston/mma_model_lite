@@ -744,19 +744,11 @@ def merge_and_process_all_clean_data(
     ###########################################################################################
     # OUTPUT DATA
 
-    # Remove columns not needed, or that are all na
-    cols_to_remove = [col for col in merged_data.columns if any(substring in col for substring in ["level_0"])]
-    # cols_to_remove.append('date')
-
-    merged_data.drop(columns=cols_to_remove, inplace=True)
-
     # # Drop any columns that are all NA. Commented out as it affects
     # merged_data.dropna(axis = 1, how = 'all', inplace = True)
 
     # print(merged_data.columns)
     merged_data.reset_index(drop=True, inplace=True)
-    merged_data.drop(columns=cols_to_remove, inplace=True, errors="ignore")
-    del(cols_to_remove)
     
     if not skip_save_data:
         

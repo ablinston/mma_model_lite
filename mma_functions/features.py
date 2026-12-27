@@ -901,7 +901,8 @@ def calculate_per_minute_stats(fight_stats_hist, excluded_strings=["percent", "f
 def calculate_percentages(merged_data_df, fight_stats_bayes_priors, bayes_alpha_plus_beta_rebase):
 
     # pdb.set_trace()
-    merged_data = merged_data_df.copy()
+    # Not copied because it's a big table and nothing below changes it in place
+    merged_data = merged_data_df
     
     # Calculate percentages for those columns with attempts and lands
     percent_columns = [col for col in merged_data.columns if "_attempt" in col and "per_minute" not in col]
@@ -938,8 +939,8 @@ def calculate_percentages(merged_data_df, fight_stats_bayes_priors, bayes_alpha_
     
     if fight_stats_bayes_priors is not None:
         
-        # Add on the bayes variables
-        merged_data_bayes = merged_data.merge(fight_stats_bayes_priors, on=["event", "bout"], how="left")
+        # Add on the bayes variables. Only take the columns needed, the full table is too big to copy again
+        merged_data_bayes = merged_data[["event", "bout"] + landed_columns + percent_columns].merge(fight_stats_bayes_priors, on=["event", "bout"], how="left")
         
         # Find what numerators and denominators are needed
         bayes_numerators = ["bayes_total_" + (col.replace("fighter1_", "").replace("fighter2_", "").replace("hist_", "").replace("opp_type_", "").replace("opp_stance_", "").replace("_against", "").replace("last_1_fights_", "").replace("last_2_fights_", "").replace("last_3_fights_", "")) for col in landed_columns]
@@ -968,7 +969,8 @@ def calculate_percentages(merged_data_df, fight_stats_bayes_priors, bayes_alpha_
         stop_if_not(new_data[new_data>1].sum().sum() == 0, "No bayes percentage above 1 in calculate_percentages")
         stop_if_not(new_data[new_data<0].sum().sum() == 0, "No bayes percentage below 0 in calculate_percentages")
         
-        # Merge the data
+        # Merge the data. The bayes tables are big so clear them out first
+        del(merged_data_bayes, bayes_alphas)
         merged_data = pd.concat([merged_data, new_data], axis=1)
     
     # Check we have the correct number of rows
