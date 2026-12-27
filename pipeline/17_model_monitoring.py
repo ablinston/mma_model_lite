@@ -54,7 +54,7 @@ mlflow.set_experiment("Model_Monitoring_v2")
 # Load all model versions
 rf_xgb_models = {}
 
-model_versions = ["4.0.14", "4.4.0"]
+model_versions = ["1", "2", "3.0.10"]
 
 for i in model_versions:
     rf_xgb_models.update({str(i): joblib.load("./models/xgb_forest_v" + str(i) + ".joblib")})
@@ -68,7 +68,7 @@ if not skip_data_update:
     
     # Run these scripts to scrape then clean the raw data
     # Run these scripts to scrape then clean the raw data
-    # scrape_all_unparsed_data(False, config, betfair_login_config) # V4 needs different elos but doesn't need to scrape
+    # scrape_all_unparsed_data(False, config, betfair_login_config) # V1-3 need different elos and bayes settings but don't need to scrape
     # clean_all_raw_data_and_save(config)
     
     # Optional, can either rerun all the processing, or just update the odds. By default will rerun all processing if new events were found to have completed
