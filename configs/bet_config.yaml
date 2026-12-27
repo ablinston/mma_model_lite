@@ -7,7 +7,7 @@ min_ev_to_bet: 0.1
 
 # Only predict and bet on a fight when both fighters have more past fights than this, so 4 means 5 or more each.
 # The backtesting and monitoring scripts use it too. The final model is chosen on more than 2
-only_bet_when_fights_over: 3
+only_bet_when_fights_over: 3 # THE V4 MODELS ARE OK FOR 2, BUT NEED COMPARABLE METRICS WITH V5 WHICH IS RESTRICTED TO >3
 
 # Only place a bet when the model picks the same winner as the market does. False lets a value bet
 # go on an underdog the model rates below its opponent, which is what happens at a low min_prob_to_bet
